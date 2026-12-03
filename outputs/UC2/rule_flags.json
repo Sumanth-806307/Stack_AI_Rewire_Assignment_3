@@ -1,0 +1,39 @@
+{
+  "flags": {
+    "api.nager_public_holidays": [
+      {
+        "code": "LIC-UNKNOWN",
+        "evidence": "No licence established. Evidence field: 'The GitHub repo nager/Nager.Date (probe_url, licence_links /nager/Nager.Date/blob/main/LICENSE) states MIT license for the software repository. No licence statement for the API response data was found on the terms page read, and the register terms_url points to that repo. MIT covers the code, not necessarily the served data; the data licence is unconfirmed.'",
+        "raised_by": "rule:rule_licence"
+      }
+    ],
+    "api.open_meteo_archive": [
+      {
+        "code": "LIC-ATTRIBUTION",
+        "evidence": "Licence 'CC BY 4.0' requires attribution",
+        "raised_by": "rule:rule_licence"
+      },
+      {
+        "code": "LIC-MIXED",
+        "evidence": "Record states that parts come from upstream providers with different terms",
+        "raised_by": "rule:rule_licence"
+      }
+    ],
+    "internal.sales.daily_by_product": [
+      {
+        "code": "ACC-RESTRICTED",
+        "evidence": "auth_required=True, classification=confidential, process='Request to Retail Operations (catalog access.request_process)'",
+        "raised_by": "rule:rule_access"
+      }
+    ],
+    "internal.sales.products": [],
+    "internal.store.calendar": [
+      {
+        "code": "ACC-RESTRICTED",
+        "evidence": "auth_required=True, classification=internal, process='Open to analytics roles (catalog access.request_process). Reachability not tested in this profile.'",
+        "raised_by": "rule:rule_access"
+      }
+    ]
+  },
+  "warnings": []
+}

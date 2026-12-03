@@ -1,0 +1,199 @@
+{
+  "candidates": [
+    {
+      "source_id": "internal.airq.station_readings",
+      "kind": "internal",
+      "title": "City station readings (hourly) - NO2 and PM2.5 from city monitoring stations",
+      "location": "azure://valdena-health/env/station_readings",
+      "need_ids": [
+        "N1"
+      ],
+      "target_windows": [
+        "production"
+      ],
+      "why_relevant": "Only internal source for hourly NO2/PM2.5 by station. Catalog temporal coverage starts 2023-01-01, so it covers the production window 2024-01-01 to 2025-12-31 but cannot serve the 2004-2005 prototype. Timestamps are ts_utc (hour start, UTC), units ug/m3, refresh hourly, last refreshed 2026-10-14.",
+      "found_via": "search_internal_catalog: hourly air quality NO2 PM2.5 station readings",
+      "suspected_issues": [
+        "Wiki station_network (last edited 2024-07-01): station VR-03 (Via Roma) switched off 2024-06-30 and has no readings after that date, while the catalog still lists the network as active",
+        "Access is by request to the Environment Monitoring Unit; no evidence in the sources that the request has been raised or fulfilled",
+        "Catalog contains no note on station relocations or renamed codes",
+        "Catalog lists temporal_coverage end as null (open), not a verified coverage check"
+      ],
+      "canonical_ref": "airq.station_readings"
+    },
+    {
+      "source_id": "internal.traffic.hourly_counts",
+      "kind": "internal",
+      "title": "Road traffic counts (hourly) - vehicles per hour by road counter near monitoring stations",
+      "location": "azure://valdena-health/mobility/traffic_hourly",
+      "need_ids": [
+        "N2"
+      ],
+      "target_windows": [
+        "production"
+      ],
+      "why_relevant": "Only candidate for N2 hourly vehicle traffic near stations. Catalog coverage 2021-01-01 onward, so it covers the production window, with refresh hourly and owner Mobility Office. Timestamp ts_local is local time, not UTC.",
+      "found_via": "search_internal_catalog: traffic counts hourly road sensors city",
+      "suspected_issues": [
+        "Wiki counter_replacement_2024 (last edited 2024-04-02): counters replaced 2024-03-18; counts were per direction before and both directions combined after; do not compare across the change without adjustment. Catalog has no note on this",
+        "Timestamp is local time (ts_local), so DST handling must be set against UTC air-quality timestamps",
+        "No join key from counter_id to monitoring station_id is documented; distance to stations is not stated",
+        "Sensor outages may appear as zeros; no missingness flags documented"
+      ],
+      "canonical_ref": "traffic.hourly_counts"
+    },
+    {
+      "source_id": "internal.clinic.resp_visits_daily",
+      "kind": "internal",
+      "title": "Respiratory visits (daily, by district)",
+      "location": "azure://valdena-health/clinic/resp_visits_daily",
+      "need_ids": [
+        "N4"
+      ],
+      "target_windows": [
+        "production"
+      ],
+      "why_relevant": "Only permitted clinic source (per clinic_data_policy wiki): daily respiratory visit counts by district, no patient identifiers. Catalog coverage from 2022-01-01, so it covers the production window; refresh daily; owner Clinical Analytics.",
+      "found_via": "search_internal_catalog: respiratory clinic visits daily district counts",
+      "suspected_issues": [
+        "Respiratory visit definition (diagnosis codes used) not documented in the catalog entry",
+        "Clinic system change or coding change during 2024-2025 not documented",
+        "District boundary changes across years not documented",
+        "Small-cell suppression rule not documented in the catalog or wiki page; disclosure rule still an open question",
+        "Access is by request to Clinical Analytics; no evidence yet that the request is approved"
+      ],
+      "canonical_ref": "clinic.resp_visits_daily"
+    },
+    {
+      "source_id": "api.open_meteo_archive",
+      "kind": "public_api",
+      "title": "Open-Meteo Historical Weather API (reanalysis)",
+      "location": "https://archive-api.open-meteo.com/v1/archive",
+      "need_ids": [
+        "N3"
+      ],
+      "target_windows": [
+        "prototype",
+        "production"
+      ],
+      "why_relevant": "Register source for hourly temperature and humidity at a justified Italian coordinate for both windows. Agreement not required (open data); approved purposes include prototyping and production. Default query uses Lisbon coordinates (38.72, -9.14) and default hourly list lacks relative humidity, so both must be overridden; the client city coordinates must be recorded as an assumption in decisions.md.",
+      "found_via": "list_external_register",
+      "suspected_issues": [
+        "Register default coordinates are Lisbon, not the client location; must be overridden",
+        "Relative humidity is not in the default hourly variable list; must be requested explicitly",
+        "Output is modelled reanalysis, not observed station data; record the difference for poor-air days",
+        "Register default timezone UTC; align with air-quality ts_utc",
+        "Terms URL is https://open-meteo.com/en/licence; licence terms were not read in this scout pass"
+      ],
+      "canonical_ref": "https://open-meteo.com/en/docs/historical-weather-api"
+    },
+    {
+      "source_id": "api.nager_public_holidays",
+      "kind": "public_api",
+      "title": "Nager.Date public holidays API",
+      "location": "https://date.nager.at/api/v3/PublicHolidays/{year}/{country}",
+      "need_ids": [
+        "N4"
+      ],
+      "target_windows": [
+        "production"
+      ],
+      "why_relevant": "Register source for national public holidays, which the search plan flags as a weekend/holiday covariate for the N4 clinic counts. It covers national holidays only, so local holidays are not covered.",
+      "found_via": "list_external_register",
+      "suspected_issues": [
+        "National holidays only; no local or district holidays",
+        "Not a need in its own right; supports interpretation of N4 counts"
+      ],
+      "canonical_ref": "https://date.nager.at/Api"
+    },
+    {
+      "source_id": "link.europa_6628e569_49a6_412f_a6a9_c_2069b8",
+      "kind": "dataset_link",
+      "title": "Dataset link: https://www.eea.europa.eu/en/datahub/datahubitem-view/6628e569-49a6-412f-a6a9-cca8ecafee5e",
+      "location": "https://www.eea.europa.eu/en/datahub/datahubitem-view/6628e569-49a6-412f-a6a9-cca8ecafee5e",
+      "canonical_ref": "www.eea.europa.eu/en/datahub/datahubitem-view/6628e569-49a6-412f-a6a9-cca8ecafee5e",
+      "need_ids": [
+        "N6"
+      ],
+      "target_windows": [
+        "prototype",
+        "production"
+      ],
+      "why_relevant": "This indicator provides information on the number of deaths in the EU-27 Member States attributable to long-term exposure to fine particulate matter (PM2.5) since the year 2005",
+      "found_via": "human input",
+      "suspected_issues": []
+    },
+    {
+      "source_id": "link.europa_table_2a0029",
+      "kind": "dataset_link",
+      "title": "Dataset link: https://ec.europa.eu/eurostat/databrowser/view/sdg_11_52/default/table?lang=en",
+      "location": "https://ec.europa.eu/eurostat/databrowser/view/sdg_11_52/default/table?lang=en",
+      "canonical_ref": "ec.europa.eu/eurostat/databrowser/view/sdg_11_52/default/table?lang=en",
+      "need_ids": [
+        "N6"
+      ],
+      "target_windows": [
+        "prototype",
+        "production"
+      ],
+      "why_relevant": "Premature deaths due to exposure to fine particulate matter (PM2.5)",
+      "found_via": "human input",
+      "suspected_issues": []
+    },
+    {
+      "source_id": "link.openaire_result_ceaf34",
+      "kind": "dataset_link",
+      "title": "Dataset link: https://explore.openaire.eu/search/result?pid=10.5281%2Fzenodo.14793603",
+      "location": "https://explore.openaire.eu/search/result?pid=10.5281%2Fzenodo.14793603",
+      "canonical_ref": "explore.openaire.eu/search/result?pid=10.5281%2Fzenodo.14793603",
+      "need_ids": [
+        "N1"
+      ],
+      "target_windows": [
+        "prototype"
+      ],
+      "why_relevant": "This dataset represents hourly averaged measurements of 5 metal oxide chemical sensors embedded in an air quality chemical multisensor device. The certified analyzer was located on the field in a significantly polluted area, at road level, within an Italian city",
+      "found_via": "human input",
+      "suspected_issues": []
+    },
+    {
+      "source_id": "link.uci_360",
+      "kind": "dataset_link",
+      "title": "Dataset link: https://archive.ics.uci.edu/dataset/360/air+quality",
+      "location": "https://archive.ics.uci.edu/dataset/360/air+quality",
+      "canonical_ref": "uci:360",
+      "need_ids": [
+        "N1"
+      ],
+      "target_windows": [
+        "prototype"
+      ],
+      "why_relevant": "Contains the responses of a gas multisensor device deployed on the field in an Italian city. Hourly responses averages are recorded along with gas concentrations references from a certified analyzer.",
+      "found_via": "human input",
+      "suspected_issues": []
+    },
+    {
+      "source_id": "link.data_open_air_chicago_hour_aggre_d4970b",
+      "kind": "dataset_link",
+      "title": "Dataset link: https://catalog.data.gov/dataset/open-air-chicago-hour-aggregations",
+      "location": "https://catalog.data.gov/dataset/open-air-chicago-hour-aggregations",
+      "canonical_ref": "catalog.data.gov/dataset/open-air-chicago-hour-aggregations",
+      "need_ids": [
+        "N1"
+      ],
+      "target_windows": [
+        "prototype"
+      ],
+      "why_relevant": "Sensors deployed throughout the City by Open Air Chicago measuring fine particulate matter 2.5 (PM2.5) and nitrogen dioxide (NO2)",
+      "found_via": "human input",
+      "suspected_issues": []
+    }
+  ],
+  "links": [
+    "https://www.eea.europa.eu/en/datahub/datahubitem-view/6628e569-49a6-412f-a6a9-cca8ecafee5e",
+    "https://ec.europa.eu/eurostat/databrowser/view/sdg_11_52/default/table?lang=en",
+    "https://explore.openaire.eu/search/result?pid=10.5281%2Fzenodo.14793603",
+    "https://archive.ics.uci.edu/dataset/360/air+quality",
+    "https://catalog.data.gov/dataset/open-air-chicago-hour-aggregations"
+  ]
+}

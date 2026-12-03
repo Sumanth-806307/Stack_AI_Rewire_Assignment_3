@@ -113,8 +113,18 @@ def run_agent(spec: AgentSpec, task: str, *, llm, ctx: ToolContext, settings: di
                 indent=1, ensure_ascii=False, default=str), encoding="utf-8")
 
 
+def _hint(e) -> str:
+    """Tell the model how to fix a schema error: the allowed keys, or the JSON type to send."""
+    schema = e.schema if isinstance(e.schema, dict) else {}
+    if e.validator == "additionalProperties":
+        return f" Allowed keys here: {sorted(schema.get('properties', {}))}. Remove the others."
+    if e.validator == "type" and schema.get("type") in ("array", "object"):
+        return f" Send a JSON {schema['type']}, not a string containing JSON."
+    return ""
+
+
 def validate(payload: dict, spec: AgentSpec) -> list[str]:
-    errors = [f"{'/'.join(map(str, e.absolute_path)) or '<root>'}: {e.message}"
+    errors = [f"{'/'.join(map(str, e.absolute_path)) or '<root>'}: {e.message}.{_hint(e)}"
               for e in jsonschema.Draft202012Validator(spec.submit_schema).iter_errors(payload)]
     if errors:
         return errors

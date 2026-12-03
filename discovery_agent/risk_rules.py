@@ -31,6 +31,11 @@ def _d(value: str | None) -> date | None:
         return None
 
 
+# Negated missing-value phrases ("no missing values") and positive claims about missing values.
+_NEGATED_MISSING = re.compile(r"\b(no|without|not any|zero|none)\s+(\w+\s+){0,2}?missing\s+(values?|data|cells?|entries)\b", re.I)
+_MISSING_CLAIM = re.compile(r"missing (values?|data|cells?|entries)|absence of (values?|data)|\bNaN\b|-200|\bNA values?\b", re.I)
+
+
 # ---------------------------------------------------------------------------
 # Provided rules (read these as worked examples)
 # ---------------------------------------------------------------------------
@@ -116,14 +121,61 @@ def rule_temporal_coverage(record: dict, candidate: dict, uc: dict, settings: di
       years before uc["as_of"].
     Evidence strings must name the window(s) and the dates you compared.
     """
-    raise NotImplementedError("rule_temporal_coverage is a learner TODO (G4)")
+    out: list[Flag] = []
+    temporal = record.get("temporal") or {}
+    if temporal.get("grain") == "static":
+        return out
+    start = _d(temporal.get("start"))
+    if start is None:
+        return out
+    end = _d(temporal.get("end"))
+    as_of = _d(uc["as_of"])
+    covered_to = end or as_of  # a null end means the source is still updating
+    source_span = f"{start}..{end or 'open (as_of ' + str(as_of) + ')'}"
+
+    windows = {w["id"]: w for w in uc.get("windows", [])}
+    per_window = []  # (window id, window start, window end, covered fraction)
+    for wid in candidate.get("target_windows") or []:
+        w = windows.get(wid)
+        if w is None:
+            continue
+        w_start, w_end = _d(w["start"]), _d(w["end"])
+        overlap = max(0, (min(covered_to, w_end) - max(start, w_start)).days + 1)
+        window_days = (w_end - w_start).days + 1
+        per_window.append((wid, w_start, w_end, overlap / window_days))
+
+    if per_window:
+        threshold = settings["rules"]["partial_window_threshold"]
+        evidence = "; ".join(f"window {wid} {ws}..{we}: {frac:.0%} covered by {source_span}"
+                             for wid, ws, we, frac in per_window)
+        fractions = [frac for *_, frac in per_window]
+        if all(f == 0 for f in fractions):
+            out.append(_flag("COV-OUT-OF-WINDOW", evidence))
+        elif any(f < threshold for f in fractions):
+            out.append(_flag("COV-PARTIAL-WINDOW", evidence))
+
+    if end is not None and (as_of - end).days > settings["rules"]["stale_after_years"] * 365.25:
+        out.append(_flag("FRS-STALE", f"Data ends {end}, more than {settings['rules']['stale_after_years']} years before as_of {as_of}"))
+    return out
 
 
 def rule_grain(record: dict, candidate: dict, uc: dict, settings: dict) -> list[Flag]:
     """COV-GRAIN-MISMATCH if the record's grain is coarser than min_grain of any need the
     candidate serves (candidate["need_ids"] -> uc["needs"]). Only grains in GRAIN_ORDER are
     comparable; "event", "static" and "unknown" on either side never raise the flag."""
-    raise NotImplementedError("rule_grain is a learner TODO (G4)")
+    grain = (record.get("temporal") or {}).get("grain")
+    if grain not in GRAIN_ORDER:
+        return []
+    needs = {n["id"]: n for n in uc.get("needs", [])}
+    flags = []
+    for nid in candidate.get("need_ids") or []:
+        need = needs.get(nid)
+        if need is None or need.get("min_grain") not in GRAIN_ORDER:
+            continue
+        if GRAIN_ORDER.index(grain) > GRAIN_ORDER.index(need["min_grain"]):
+            flags.append(_flag("COV-GRAIN-MISMATCH",
+                               f"Record grain {grain!r} is coarser than min_grain {need['min_grain']!r} of need {nid}"))
+    return flags
 
 
 def rule_metadata_contradiction(record: dict, candidate: dict, uc: dict, settings: dict) -> list[Flag]:
@@ -132,7 +184,20 @@ def rule_metadata_contradiction(record: dict, candidate: dict, uc: dict, setting
     values (e.g. "missing values", "absence of value", "-200", "?" used as missing, "NaN").
     Careful: "Data set has no missing values" is NOT a contradiction. Strip negated phrases
     before matching."""
-    raise NotImplementedError("rule_metadata_contradiction is a learner TODO (G4)")
+    declared = (record.get("declared_metadata") or {}).get("has_missing_values")
+    if declared not in (False, "no", "false", "No", "False"):
+        return []  # declared "yes", unknown or absent: nothing to contradict
+    texts = list(record.get("documentation_excerpts") or []) + list(record.get("quality_notes") or [])
+    flags = []
+    for text in texts:
+        # Remove negated phrases first, so "Data set has no missing values" is not read as a contradiction.
+        stripped = _NEGATED_MISSING.sub(" ", text)
+        if m := _MISSING_CLAIM.search(stripped):
+            flags.append(_flag("DQ-METADATA-CONTRADICTION",
+                               f"Metadata says has_missing_values={declared!r}, but the text says: {text[:200]!r} "
+                               f"(matched {m.group(0)!r})"))
+            break
+    return flags
 
 
 RULES = [rule_licence, rule_agreement, rule_access, rule_payload, rule_pii, rule_owner, rule_status,

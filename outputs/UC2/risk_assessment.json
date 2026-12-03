@@ -1,0 +1,203 @@
+{
+  "assessments": [
+    {
+      "source_id": "api.nager_public_holidays",
+      "verdict": "feasible_with_conditions",
+      "red_flags": [
+        {
+          "code": "LIC-UNKNOWN",
+          "severity": "blocker",
+          "evidence": "rule_flags LIC-UNKNOWN: 'No licence established... the data licence is unconfirmed.' Licence record: name null, commercial_use 'unknown'; the only licence text is MIT for the code repo (licence.evidence, provenance from probe_url github.com/nager/Nager.Date). Register still says not_required_open_data with prototyping and production approved."
+        },
+        {
+          "code": "DQ-METADATA-CONTRADICTION",
+          "severity": "major",
+          "evidence": "Register marks agreement 'not_required_open_data' and approves production, but the only licence text found is for code, and the record's own quality_notes say 'Legal sign-off needed for production under the register policy'. Declared has_missing_values is null. This is a judgement conflict between register metadata and the documented licence position, not a data sentinel issue."
+        }
+      ],
+      "conditions": [
+        "Legal to confirm the data licence of the Nager.Date API response and its commercial-use permission before production use (resolver: Legal).",
+        "Record the attribution text once Legal confirms the licence (resolver: Legal).",
+        "Confirm whether regional or local patron-saint days are omitted; national holidays only are assumed until verified (resolver: analyst, by checking the full 2023-2026 lists).",
+        "Probe 2025 directly and confirm the record count and Easter Monday handling before the history window is used (resolver: analyst).",
+        "Treat the calendar as a static reference, not a refreshed feed; no refresh cadence is stated (resolver: analyst to document)."
+      ],
+      "dismissed_rule_flags": [],
+      "rationale": "Serves only N4, a should need, so the blocker LIC-UNKNOWN cannot make the overall verdict not_feasible (rule 8) but it does rule out plain feasible. Legal can resolve the licence, so feasible_with_conditions. The national-level holiday data is clean and structured (9 documented fields, date grain, IT coverage 2023 to 2026 probed for 2023, 2024 and 2026). The 2025 gap and regional days are unverified.",
+      "who_can_resolve": [
+        "Legal",
+        "analyst"
+      ]
+    },
+    {
+      "source_id": "api.open_meteo_archive",
+      "verdict": "feasible_with_conditions",
+      "red_flags": [
+        {
+          "code": "LIC-MIXED",
+          "severity": "major",
+          "evidence": "rule_flags LIC-MIXED; licence.mixed_sources = true. Licence page (probe_url open-meteo.com/en/licence) says API data are CC BY 4.0 but the reanalysis upstream is Copernicus C3S with separate licence-to-use terms; the upstream of the historical archive is not stated."
+        },
+        {
+          "code": "LIC-ATTRIBUTION",
+          "severity": "minor",
+          "evidence": "rule_flags LIC-ATTRIBUTION; licence.name 'CC BY 4.0', attribution_text 'Weather data by Open-Meteo.com (link required next to displayed data, per licence page)'."
+        },
+        {
+          "code": "FRS-METADATA-DATE-MISLEADING",
+          "severity": "minor",
+          "evidence": "quality_notes: licence page header shows Last-Modified 'Sat, 28 Nov 2026', which is after the spec as_of date of 2026-10-15; the record says treat the page date as unreliable. This describes the page, not the data period."
+        },
+        {
+          "code": "DQ-METADATA-CONTRADICTION",
+          "severity": "major",
+          "evidence": "declared_metadata/register: agreement_status 'not_required_open_data' with production approved, while policy.open_data_links (register) says 'Production use of any external dataset needs Legal sign-off.' quality_notes: 'Licence conflict to resolve... Legal should confirm this before production use.'"
+        }
+      ],
+      "conditions": [
+        "Legal to confirm the reanalysis upstream licence (C3S/Copernicus terms) and whether production use is approved, given the register-versus-policy conflict (resolver: Legal).",
+        "Add the attribution text 'Weather data by Open-Meteo.com' with the link wherever displayed (resolver: analyst / report owner).",
+        "Set the shop location (latitude, longitude, timezone) in decisions.md and override the Lisbon default; the decisions.md document was not read (resolver: client / analyst). Record that values are grid-cell reanalysis, not station readings.",
+        "Verify the full history (2023-06-01 to 2025-05-31) and recent (to 2026-03-31) ranges for gaps and the earliest archive date; only 3-day probes were run (resolver: analyst).",
+        "Read the docs_url to confirm the reanalysis model and resolution (resolver: analyst)."
+      ],
+      "dismissed_rule_flags": [],
+      "rationale": "Serves the must need N3. Two flags (LIC-MIXED, DQ-METADATA-CONTRADICTION) are major, so rule 6 applies: each needs a named condition that resolves it, which Legal can do. The reanalysis is a daily series covering both windows at the endpoints, but the full range is unverified. Coverage is in principle complete. The shop location is still undecided, so the data point is not yet defined.",
+      "who_can_resolve": [
+        "Legal",
+        "client",
+        "analyst"
+      ]
+    },
+    {
+      "source_id": "internal.sales.daily_by_product",
+      "verdict": "feasible_with_conditions",
+      "red_flags": [
+        {
+          "code": "ACC-RESTRICTED",
+          "severity": "major",
+          "evidence": "rule_flags ACC-RESTRICTED: auth_required=True, classification confidential, access 'Request to Retail Operations (catalog access.request_process)'."
+        },
+        {
+          "code": "INT-JOIN-KEY-MISMATCH",
+          "severity": "major",
+          "evidence": "wiki product_codes_2024 (last_edited 2024-04-02): 'From 2024-04-01, product codes changed. Codes ending in L were replaced by new codes. No mapping table exists.' Old and new codes can only be matched by product name, and some names are not unique. Re-keyed product_code across the 2024-04-01 break."
+        },
+        {
+          "code": "GOV-CATALOG-WIKI-CONFLICT",
+          "severity": "major",
+          "evidence": "Catalog temporal_coverage start 2022-01-01, end null (get_catalog_entry internal.sales.daily_by_product); wiki till_migration_2024 (last_edited 2024-03-12) says no sales were recorded 2024-02-05 to 2024-03-10 and there are no rows for those days. quality_notes: 'Catalog temporal_coverage start 2022-01-01 with end null does not show this gap.'"
+        }
+      ],
+      "conditions": [
+        "Retail Operations to approve analytics access (ACC-RESTRICTED) before any query (resolver: Retail Operations).",
+        "Retail Operations to supply or validate a crosswalk from old 'L' codes to new codes, or confirm a validated name-based mapping that handles non-unique names (INT-JOIN-KEY-MISMATCH) (resolver: Retail Operations, steward Marco Bianchi).",
+        "Retail Operations to update the catalog coverage note to show the 2024-02-05 to 2024-03-10 gap, and treat those days as missing, not zero (GOV-CATALOG-WIKI-CONFLICT) (resolver: Retail Operations).",
+        "Confirm whether closed days have rows (zero) or none, and whether units_sold can be negative or null, after a controlled sample (resolver: Retail Operations).",
+        "Clarify whether revenue_eur is VAT-inclusive; not needed for N1 unit counts (resolver: Retail Operations)."
+      ],
+      "dismissed_rule_flags": [],
+      "rationale": "Only source for N1 daily units by product, in both windows, and the only source of product-level sales for N2. Three major flags apply to a must-serving source; under rule 6 each has a named resolver (Retail Operations), so the source is not ruled out. N1 is met with conditions. N2 is only partly met, because the mapping does not exist in any source and must be built and validated by Retail Operations. Data was not sampled.",
+      "who_can_resolve": [
+        "Retail Operations",
+        "Marco Bianchi (steward)"
+      ]
+    },
+    {
+      "source_id": "internal.sales.products",
+      "verdict": "feasible_with_conditions",
+      "red_flags": [
+        {
+          "code": "INT-NO-JOIN-KEY",
+          "severity": "major",
+          "evidence": "wiki product_codes_2024: 'sales.products lists only the current codes.' No mapping table exists. source.summary: 'it holds only codes in use after the 2024 code change and has no pre-2024 codes or mapping table, so it cannot by itself map old codes to new ones.' Pre-2024 codes have no key here."
+        }
+      ],
+      "conditions": [
+        "Use only as a current-code name and category reference; it cannot satisfy N2 alone (resolver: analyst).",
+        "Any old-to-new mapping must come from Retail Operations, as in the daily sales source (resolver: Retail Operations).",
+        "Confirm whether codes changed after the 2025-03-31 last refresh (resolver: Retail Operations)."
+      ],
+      "dismissed_rule_flags": [],
+      "rationale": "One major flag (INT-NO-JOIN-KEY) alone gives at most feasible_with_conditions (rule 6). It is a reference table only; it does not meet N2 and no mapping exists within it. Its static product master is a useful lookup. It is not a superseding candidate and the daily-sales table is not a duplicate of it.",
+      "who_can_resolve": [
+        "Retail Operations",
+        "analyst"
+      ]
+    },
+    {
+      "source_id": "internal.store.calendar",
+      "verdict": "feasible_with_conditions",
+      "red_flags": [
+        {
+          "code": "ACC-RESTRICTED",
+          "severity": "major",
+          "evidence": "rule_flags ACC-RESTRICTED: auth_required=True, classification internal, process 'Open to analytics roles (catalog access.request_process). Reachability not tested in this profile.'"
+        },
+        {
+          "code": "DQ-UNDOCUMENTED-SCHEMA",
+          "severity": "major",
+          "evidence": "Catalog lists three columns only (calendar_date, is_open, event_name). No closure-reason field, no event dates or location, and no wiki backlinks (get_catalog_entry wiki_backlinks = []). quality_notes: 'Catalog does not say whether closed days are stored as is_open=false rows or omitted.'"
+        }
+      ],
+      "conditions": [
+        "Obtain analytics-role access approval (resolver: Store Operations, steward Elena Russo / access owner).",
+        "Confirm how closed days are stored (is_open=false rows vs missing rows) and whether the 2024 till-replacement days are flagged (resolver: Store Operations).",
+        "Reconcile the approx 1,500 row count with the roughly 1,740 days from 2022-01-01 to 2026-10-10 to check completeness (resolver: Store Operations).",
+        "Confirm the shop's municipality so local events can be judged for relevance (resolver: client)."
+      ],
+      "dismissed_rule_flags": [],
+      "rationale": "Serves only N5, a should need, so the two major flags cannot make the overall verdict not_feasible (rule 8). Access and schema gaps are resolvable by Store Operations. The calendar is partly met: it provides opening days and free-text events but cannot separate closures or confirm completeness.",
+      "who_can_resolve": [
+        "Store Operations",
+        "Elena Russo (steward)",
+        "client"
+      ]
+    }
+  ],
+  "need_coverage": [
+    {
+      "need_id": "N1",
+      "status": "met_with_conditions",
+      "best_sources": [
+        "internal.sales.daily_by_product"
+      ],
+      "gap": "Access is restricted to Retail Operations approval and the 2024-02-05 to 2024-03-10 gap must be treated as missing; no sample has been taken."
+    },
+    {
+      "need_id": "N2",
+      "status": "partially_met",
+      "best_sources": [
+        "internal.sales.daily_by_product",
+        "internal.sales.products"
+      ],
+      "gap": "No mapping table exists for the 2024-04-01 code change; only name-based matching with non-unique names is available, so a validated crosswalk from Retail Operations is needed."
+    },
+    {
+      "need_id": "N3",
+      "status": "met_with_conditions",
+      "best_sources": [
+        "api.open_meteo_archive"
+      ],
+      "gap": "Shop location is not yet set (decisions.md unread), full-range gaps are unverified, and Legal must confirm production use and the C3S upstream licence."
+    },
+    {
+      "need_id": "N4",
+      "status": "met_with_conditions",
+      "best_sources": [
+        "api.nager_public_holidays"
+      ],
+      "gap": "The data licence is unconfirmed, 2025 was not probed, and regional patron days are not verified as absent."
+    },
+    {
+      "need_id": "N5",
+      "status": "partially_met",
+      "best_sources": [
+        "internal.store.calendar"
+      ],
+      "gap": "Access is pending, closed-day coding is unknown, there is no closure reason, and row completeness is unverified."
+    }
+  ],
+  "overall_verdict": "feasible_with_conditions",
+  "overall_rationale": "No must need is unmet. N1 and N3 are met with conditions (Retail Operations access for sales; Legal sign-off and shop location for weather). N2 is partially met: the product-code change has no mapping table, so a Retail Operations crosswalk is required. The must needs that drive the verdict are N1, N2 and N3. N4 and N5 are should needs and cannot make the overall verdict not_feasible. The conditions are named and resolvable by Retail Operations, Legal, Store Operations and the client."
+}

@@ -1,0 +1,122 @@
+{
+  "source_id": "internal.store.calendar",
+  "kind": "internal",
+  "title": "Shop calendar (opening days, closures and local events)",
+  "summary": "Internal warehouse table of Valdena Gelato shop opening days, closures and local events, documented at daily grain from 2022-01-01 and still updating (catalog end null, refreshed weekly, last refreshed 2026-10-10). Each row is one calendar_date with an is_open boolean and a free-text event_name. The catalog states about 1,500 rows, which is fewer than a complete daily series from 2022-01-01 would contain, so completeness is unverified. No wiki page documents the table, and the shop-level grain (one shop, not per product) applies.",
+  "schema": {
+    "documented": "structured",
+    "field_count": 3,
+    "fields": [
+      {
+        "name": "calendar_date",
+        "type": "date",
+        "description": "Day",
+        "pii": false,
+        "unit": null
+      },
+      {
+        "name": "is_open",
+        "type": "boolean",
+        "description": "Whether the shop was open",
+        "pii": false,
+        "unit": null
+      },
+      {
+        "name": "event_name",
+        "type": "string",
+        "description": "Local event that day, if any",
+        "pii": false,
+        "unit": null
+      }
+    ],
+    "notes": "Catalog lists three columns only. No closure-reason, event start/end or location fields. Sample not attempted: the table is served via warehouse_sql and no sample tool path was available in this profile."
+  },
+  "temporal": {
+    "start": "2022-01-01",
+    "end": null,
+    "grain": "daily",
+    "metadata_last_updated": "2026-10-10",
+    "open_ended": true,
+    "refresh_cadence": "weekly"
+  },
+  "spatial": {
+    "coverage": [
+      "IT"
+    ],
+    "code_system": "none (single shop; no geographic code field; location of shop not stated)",
+    "notes": "Catalog does not state the shop's municipality, so local-event relevance to a place cannot be checked."
+  },
+  "ownership": {
+    "owner": "Store Operations",
+    "publisher": null,
+    "steward": "Elena Russo"
+  },
+  "licence": {
+    "name": "internal",
+    "evidence": "Catalog entry classification 'internal' (get_catalog_entry internal.store.calendar); no licence field present.",
+    "agreement_status": null,
+    "attribution_text": null,
+    "commercial_use": "not_applicable",
+    "url": null,
+    "mixed_sources": false
+  },
+  "access": {
+    "method": "warehouse_sql",
+    "auth_required": true,
+    "reachable": null,
+    "request_process": "Open to analytics roles (catalog access.request_process). Reachability not tested in this profile.",
+    "classification": "internal",
+    "approx_size_bytes": null
+  },
+  "declared_metadata": {
+    "contains_pii": false,
+    "status": "active",
+    "classification": "internal",
+    "grain": "daily",
+    "row_count_approx": 1500,
+    "refresh_cadence": "weekly"
+  },
+  "documentation_excerpts": [
+    "Opening days, closures and local events for the shop. (catalog description, store.calendar)",
+    "is_open: Whether the shop was open",
+    "event_name: Local event that day, if any",
+    "Till system replacement: 'No sales were recorded in that period. Treat those days as missing, not as zero sales.' (wiki till_migration_2024, owner Retail Operations, last_edited 2024-03-12). This page does not mention the calendar table."
+  ],
+  "quality_notes": [
+    "No closure reason field, so holiday closures cannot be told apart from refurbishment or unplanned closures; the N5 acceptance criterion is not met by this table alone.",
+    "event_name is a single free-text field with no start/end date, duration or location.",
+    "Catalog row_count_approx 1500 does not match a complete daily series from 2022-01-01 to the 2026-10-10 refresh (about 1,740 days), so either the table has gaps or the count is stale. Unverified.",
+    "Catalog does not say whether closed days are stored as is_open=false rows or omitted; this affects whether missing rows can be read as closed.",
+    "No wiki backlinks exist for store.calendar, so no documented owner-side validation or event-history completeness check was found.",
+    "The 2024 till replacement (2024-02-05 to 2024-03-10) is documented only in the sales wiki page; it is not recorded in this calendar, so it is unknown whether those days are flagged as closed or open."
+  ],
+  "provenance": [
+    {
+      "claim": "Table is daily grain, from 2022-01-01, open-ended, refreshed weekly, last refreshed 2026-10-10, owned by Store Operations with steward Elena Russo, approx 1,500 rows, contains_pii false",
+      "evidence": "get_catalog_entry internal.store.calendar (entry store.calendar)"
+    },
+    {
+      "claim": "Columns are calendar_date (date), is_open (boolean), event_name (free text); no closure reason, event dates or location",
+      "evidence": "get_catalog_entry internal.store.calendar, columns list"
+    },
+    {
+      "claim": "No wiki page links to the calendar table; the only wiki hit is the till replacement page, which does not mention the calendar",
+      "evidence": "get_catalog_entry wiki_backlinks = []; search_internal_catalog 'shop calendar opening days closures local events store calendar'; read_wiki_page till_migration_2024"
+    },
+    {
+      "claim": "Access is warehouse_sql, open to analytics roles",
+      "evidence": "get_catalog_entry access block"
+    }
+  ],
+  "unknowns": [
+    "Whether the warehouse table is reachable and what rows it actually holds (no sample taken).",
+    "Actual row count and whether the calendar has gaps versus the 1,500 stated.",
+    "Whether closed days are stored as is_open=false or omitted.",
+    "Whether the 2024-02-05 to 2024-03-10 till-replacement days appear as closed or are absent.",
+    "Shop location (municipality) and therefore relevance of local events.",
+    "Completeness of event history back to 2023-06-01.",
+    "Licence/usage terms beyond internal classification; access approval for the analytics role."
+  ],
+  "location": "azure://valdena-gelato/store/calendar",
+  "status": "active"
+}

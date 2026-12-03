@@ -1,0 +1,161 @@
+{
+  "use_case": "UC2",
+  "objective_summary": "Decide whether daily maximum temperature and Italian public holidays raise ice-cream sales enough to plan weekly orders around them. Discovery must establish (1) whether daily sales history for 2023-06-01 to 2025-05-31 and 2025-06-01 to 2026-03-31 is sufficient to measure these effects, (2) whether product codes can be matched across the 2024 code change or only a subset of products can be compared, and (3) which red flags must be resolved before any forecast is built.",
+  "need_plans": [
+    {
+      "need_id": "N1",
+      "interpretation": "Daily ice-cream sales per product for the shop, covering both windows (history 2023-06-01 to 2025-05-31, recent 2025-06-01 to 2026-03-31). Grain: one row per day per product code, with quantity and/or revenue. Single shop, Italy.",
+      "internal_queries": [
+        "daily sales ice cream by product",
+        "gelato sales daily export",
+        "POS sales transactions Valdena",
+        "product sales summary by day and SKU",
+        "vendite gelato giornaliere",
+        "sales table code change 2024 legacy product codes"
+      ],
+      "external_data_hints": [],
+      "register_ids": [],
+      "acceptance_criteria": [
+        "Daily grain confirmed (one row per day per product) for every day in both windows, or gaps explicitly listed",
+        "Quantity and/or revenue field identified, with units and whether figures are gross or net of returns/waste",
+        "Shop identifier and product identifier present; no customer-level fields",
+        "Row counts per month show no silent truncation at the 2024 code change or at window edges",
+        "Source owner, refresh cadence and last load date recorded (null if unknown)"
+      ],
+      "likely_pitfalls": [
+        "Sales table renamed or migrated at the 2024 code change; old and new tables may both hold partial history",
+        "Days with zero sales may be absent rather than zero, biasing averages",
+        "Closed days and opening-hour changes mixed into daily totals",
+        "Quantity in units vs. revenue in EUR; VAT-inclusive vs. exclusive",
+        "Duplicated loads or superseded re-extracts of the same day"
+      ]
+    },
+    {
+      "need_id": "N2",
+      "interpretation": "A static mapping table from pre-2024 product codes to post-change product codes (one-to-one, one-to-many or retired), with effective dates, so that history can be compared across the 2024 code change.",
+      "internal_queries": [
+        "product code mapping 2024",
+        "SKU crosswalk old new codes",
+        "codice prodotto cambio 2024",
+        "product master change log",
+        "legacy item number to new item number",
+        "catalogue recodification 2024 wiki"
+      ],
+      "external_data_hints": [],
+      "register_ids": [],
+      "acceptance_criteria": [
+        "Mapping covers every product code that appears in N1 history window (coverage percentage stated)",
+        "Effective date of the code change is documented",
+        "Mapping distinguishes one-to-one, split/merged and retired products",
+        "Mapping owner and approval record identified, or stated as unknown",
+        "Products that cannot be mapped are listed so comparisons can be restricted to matched products"
+      ],
+      "likely_pitfalls": [
+        "Code change documented in a wiki that is older than a later correction; latest version must win and both recorded",
+        "Products renamed without code change (or code reused for a different product)",
+        "Many-to-one merges make product-level comparisons invalid without aggregation",
+        "Mapping exists only for the product master, not for the sales extract's code format (leading zeros, prefixes)"
+      ]
+    },
+    {
+      "need_id": "N3",
+      "interpretation": "Daily maximum air temperature at 2 m for a justified northern-Italian location covering both windows (2023-06-01 to 2026-03-31 at minimum). Grain: one value per calendar day, in local time.",
+      "internal_queries": [
+        "weather temperature daily Valdena",
+        "temperatura massima giornaliera",
+        "Open-Meteo weather extract",
+        "location coordinates shop",
+        "weather history UC2"
+      ],
+      "external_data_hints": [
+        "Open-Meteo Historical Weather API (reanalysis archive) is the registered source: request daily temperature_2m_max for coordinates of a chosen northern-Italian city; the register default is Lisbon (38.72, -9.14) and must be overridden",
+        "Alternative if archive unavailable: national meteorological service (ARPA regional network station in Lombardy/Veneto/Piedmont) daily max temperature for a station near the chosen city; check licence on its open-data portal"
+      ],
+      "register_ids": [
+        "api.open_meteo_archive"
+      ],
+      "acceptance_criteria": [
+        "Coordinates are the ones recorded as an assumption in decisions.md, not the register default Lisbon coordinates",
+        "Daily max temperature for every day in 2023-06-01 to 2026-03-31 with no gaps",
+        "Timezone set to Europe/Rome (or local) and documented; UTC shifts would move daily maxima",
+        "Licence/terms of Open-Meteo recorded as read (not_required_open_data, approved for prototyping and production)",
+        "Reanalysis vs. station observation difference noted as a limitation"
+      ],
+      "likely_pitfalls": [
+        "Register default coordinates point to Lisbon, not Italy",
+        "Using UTC daily boundaries against local calendar days",
+        "Reanalysis (gridded) values smooth urban heat peaks compared with a shop's street-level experience",
+        "Requesting too large a date range in a single probe; keep probes to a few days"
+      ]
+    },
+    {
+      "need_id": "N4",
+      "interpretation": "Daily flag for Italian national public holidays (and regional patron days where the shop is) for 2023 to 2026, with holiday name and date, one row per date.",
+      "internal_queries": [
+        "public holidays Italy calendar",
+        "festivi nazionali",
+        "holiday calendar Italy 2023 2024 2025 2026",
+        "calendar dimension date table",
+        "regional holidays Lombardy Veneto"
+      ],
+      "external_data_hints": [
+        "Nager.Date public holidays API is the registered source (country code IT, years 2023 to 2026); check whether it lists regional patron days, which it may not",
+        "If regional holidays are needed: regional or national statistics office calendar publication for the shop's region"
+      ],
+      "register_ids": [
+        "api.nager_public_holidays"
+      ],
+      "acceptance_criteria": [
+        "Each year 2023, 2024, 2025, 2026 returned for country IT with no missing years",
+        "National holidays match the official Italian list (e.g. 1 Jan, 6 Jan, Easter Monday, 25 Apr, 1 May, 2 Jun, 15 Aug, 1 Nov, 8 Dec, 25 Dec, 26 Dec)",
+        "Regional or local patron holidays either included or stated as not covered",
+        "Licence/terms recorded as read (not_required_open_data)",
+        "Holiday date joins to sales date in local calendar"
+      ],
+      "likely_pitfalls": [
+        "Easter-dependent holidays (Easter Monday) vary by year; check per year",
+        "Bridge days (ponte) and shop closures are not public holidays and are not in the API",
+        "Some API entries are flagged as global vs. country-specific; keep only the Italy-level entries",
+        "Date format and timezone shifts when joining"
+      ]
+    },
+    {
+      "need_id": "N5",
+      "interpretation": "Daily record of shop opening days (closures, refurbishments, reduced hours) and local events (fairs, festivals, sporting or market events near the shop) for both windows, to explain zero or low sales days and to control for events.",
+      "internal_queries": [
+        "opening hours shop",
+        "shop closures calendar",
+        "chiusure negozio",
+        "store days closed",
+        "local events calendar",
+        "event log Valdena",
+        "staff roster opening days"
+      ],
+      "external_data_hints": [
+        "Local events: municipal (comune) events portal or regional tourism open-data for the chosen city, daily grain, 2023 to 2026; check its licence on the portal before use"
+      ],
+      "register_ids": [],
+      "acceptance_criteria": [
+        "Opening/closing status available per calendar day for both windows, or gaps listed",
+        "Closure reasons distinguished (holiday, refurbishment, unplanned)",
+        "Local events, if used, have start and end dates and location within the chosen city",
+        "Any municipal event source has licence recorded as read; unknown licence triggers Legal review before use",
+        "No personal data in staff or roster sources"
+      ],
+      "likely_pitfalls": [
+        "Opening days absent from the sales extract rather than recorded as closed, so closed days look like missing data",
+        "Events calendars list planned events that were cancelled or moved",
+        "Municipal portals may not provide a historical archive, only current listings"
+      ]
+    }
+  ],
+  "open_questions": [
+    "Which northern-Italian city (or coordinates) is the shop in? Record the choice and justification as an assumption in decisions.md before the Open-Meteo call; the register default is Lisbon.",
+    "Does the sales extract record zero-sales days, or are closed days simply absent?",
+    "What is the exact date of the 2024 product code change, and is there a single authoritative mapping document?",
+    "Are sales quantities or revenue to be used as the outcome, and are they gross or net of waste?",
+    "Does the shop want regional patron holidays included, given the national-only Nager.Date source?",
+    "Is there any local event source the owner trusts, and is one required at 'should' priority?",
+    "Should the recent window (to 2026-03-31) be checked for a later code change or menu change, since the as-of date is 2026-10-15?"
+  ]
+}

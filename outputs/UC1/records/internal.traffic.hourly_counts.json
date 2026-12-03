@@ -1,0 +1,123 @@
+{
+  "source_id": "internal.traffic.hourly_counts",
+  "kind": "internal",
+  "title": "Road traffic counts (hourly), vehicles per hour by road counter near monitoring stations",
+  "summary": "Internal Mobility Office table of vehicles counted per hour by road counters located near the city's air-quality monitoring stations. Grain is hourly, keyed by counter_id and local hour-start timestamp (ts_local), with about 15 million rows per the catalog. Catalog coverage starts 2021-01-01 and is open-ended with hourly refresh; the production window (2024-01-01 to 2025-12-31) falls inside it. The data was not sampled: access is by warehouse SQL on request to the Mobility Office.",
+  "schema": {
+    "documented": "structured",
+    "field_count": 3,
+    "fields": [
+      {
+        "name": "counter_id",
+        "type": "string",
+        "description": "Road counter code",
+        "pii": false,
+        "unit": null
+      },
+      {
+        "name": "ts_local",
+        "type": "timestamp",
+        "description": "Hour start, local time",
+        "pii": false,
+        "unit": "local time (no UTC offset documented)"
+      },
+      {
+        "name": "vehicles",
+        "type": "integer",
+        "description": "Vehicles counted in the hour",
+        "pii": false,
+        "unit": "vehicles per hour"
+      }
+    ],
+    "notes": "No station_id, direction, lane or distance-to-station field is documented. Direction semantics change on 2024-03-18 (see wiki)."
+  },
+  "temporal": {
+    "start": "2021-01-01",
+    "end": null,
+    "grain": "hourly",
+    "metadata_last_updated": "2026-10-12",
+    "open_ended": true,
+    "refresh_cadence": "hourly (catalog refresh_cadence)"
+  },
+  "spatial": {
+    "coverage": [
+      "IT"
+    ],
+    "code_system": "free-text/local counter codes (counter_id); no station join key documented",
+    "notes": "Coverage described as road counters near monitoring stations in the Valdena city area. Geographic coverage of counters and their distance to stations are not stated in the catalog."
+  },
+  "ownership": {
+    "owner": "Mobility Office",
+    "publisher": null,
+    "steward": "named steward recorded in catalog (not copied here)"
+  },
+  "licence": {
+    "name": "internal",
+    "agreement_status": null,
+    "attribution_text": null,
+    "commercial_use": "not_applicable",
+    "evidence": "get_catalog_entry internal.traffic.hourly_counts: classification 'internal'",
+    "mixed_sources": false,
+    "url": null
+  },
+  "access": {
+    "method": "warehouse_sql",
+    "auth_required": true,
+    "reachable": null,
+    "request_process": "Request to the Mobility Office (catalog access.request_process)",
+    "classification": "internal",
+    "approx_size_bytes": null
+  },
+  "declared_metadata": {
+    "contains_pii": false,
+    "classification": "internal",
+    "status": "active",
+    "row_count_approx": 15000000,
+    "grain": "hourly",
+    "last_refreshed": "2026-10-12"
+  },
+  "documentation_excerpts": [
+    "Vehicles counted per hour by road counters near the monitoring stations. (catalog description)",
+    "Before that date, counts were recorded per direction. From 2024-03-18, counts are both directions combined.",
+    "Do not compare counts across the change without adjusting for it. The catalog entry for `traffic.hourly_counts` has no note about this. (counter_replacement_2024, last_edited 2024-04-02)",
+    "Hour start, local time (ts_local column description)"
+  ],
+  "quality_notes": [
+    "Undocumented break in series: counters were replaced 2024-03-18 and counting changed from per-direction to both-directions-combined (wiki counter_replacement_2024, last_edited 2024-04-02). Catalog entry (exported 2026-10-14) still carries no note on this, so catalog and wiki disagree by omission. The change falls inside the production window (2024-01-01 to 2025-12-31), so the series cannot be used across the change without adjustment.",
+    "Timestamp ts_local is local time with no UTC offset documented; DST handling must be set before joining to UTC-based air-quality or weather timestamps.",
+    "No counter_id to monitoring station_id mapping and no distance-to-station field are documented; the 'near monitoring stations' claim is unverified.",
+    "No missingness, outage or zero-flag fields are documented; zeros may represent sensor outages rather than true zero traffic (candidate suspicion, not verified because the table was not sampled).",
+    "Catalog says refresh hourly with last_refreshed 2026-10-12, but the catalog export is 2026-10-14; freshness is as declared by the catalog, not checked.",
+    "The table was not sampled: access requires a request to the Mobility Office, so value ranges, sentinel values and direction-count behaviour are unverified."
+  ],
+  "provenance": [
+    {
+      "claim": "Table is internal, owned by Mobility Office, active, grain hourly, coverage from 2021-01-01 open-ended, refresh hourly, row count ~15M, access via warehouse_sql with request to Mobility Office",
+      "evidence": "get_catalog_entry internal.traffic.hourly_counts"
+    },
+    {
+      "claim": "Counters replaced 2024-03-18; counts per direction before, both directions combined after; do not compare without adjustment; catalog has no note",
+      "evidence": "read_wiki_page counter_replacement_2024 (last_edited 2024-04-02)"
+    },
+    {
+      "claim": "Columns are counter_id (string), ts_local (timestamp, local hour start), vehicles (integer, vehicles per hour); no station key or distance field",
+      "evidence": "get_catalog_entry internal.traffic.hourly_counts columns"
+    },
+    {
+      "claim": "Licence is internal, not applicable to commercial use; no PII flagged",
+      "evidence": "get_catalog_entry internal.traffic.hourly_counts classification and contains_pii"
+    }
+  ],
+  "unknowns": [
+    "Whether the table can be read at all: no connection was attempted and access depends on a request to the Mobility Office.",
+    "Number and location of counters, and their distance to each monitoring station.",
+    "Direction semantics before 2024-03-18 and any adjustment factor for the change.",
+    "Whether zeros reflect outages; whether any missingness flags exist outside the three documented columns.",
+    "Timezone rule used in ts_local (DST handling).",
+    "Actual data range, value distribution and duplicate handling (not sampled).",
+    "Size in bytes (only a row count is stated).",
+    "Whether the 2021-2023 history is complete and whether it uses the same counter set."
+  ],
+  "status": "active",
+  "location": "azure://valdena-health/mobility/traffic_hourly"
+}

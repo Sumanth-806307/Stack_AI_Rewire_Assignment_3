@@ -1,0 +1,100 @@
+{
+  "source_id": "link.europa_6628e569_49a6_412f_a6a9_c_2069b8",
+  "kind": "dataset_link",
+  "title": "[EU SDG 11_52] Premature deaths due to exposure to fine particulate matter (PM2.5), EEA Datahub",
+  "canonical_ref": "www.eea.europa.eu/en/datahub/datahubitem-view/6628e569-49a6-412f-a6a9-cca8ecafee5e",
+  "summary": "EEA Datahub item publishing estimated annual premature deaths attributable to long-term PM2.5 exposure for EU-27 Member States, with NUTS2 and NUTS3 sub-national variants, for 2005-2023 (latest release published 5 Dec 2025). Grain is annual and geography is national or NUTS region. It provides national yearly context only and contains no hourly pollutant, traffic, weather or clinic data, and it does not cover the 2004-2005 prototype window or the 2024-2025 production window.",
+  "schema": {
+    "documented": "none",
+    "field_count": null,
+    "fields": [],
+    "notes": "The landing page lists downloadable datasets (Excel, CSV/ASCII, SQL, REST endpoint, JSON) but no field list was read. No data file was sampled."
+  },
+  "temporal": {
+    "start": "2005-01-01",
+    "end": "2023-12-31",
+    "grain": "annual",
+    "metadata_last_updated": "2026-10-27",
+    "open_ended": null,
+    "refresh_cadence": "unknown"
+  },
+  "spatial": {
+    "coverage": [
+      "EU",
+      "IT"
+    ],
+    "code_system": "unknown",
+    "notes": "EU-27 Member States per the landing page; Italy is included within EU-27. The NUTS2/NUTS3 variant gives sub-national grain. Code system of the downloads was not verified because no file was sampled."
+  },
+  "ownership": {
+    "owner": "European Environment Agency (EEA)",
+    "publisher": "European Environment Agency (EEA)",
+    "steward": "unknown"
+  },
+  "licence": {
+    "name": null,
+    "evidence": "inspect_dataset_link returned licence_name 'CC BY-SA 3.0' with found_in 'text', but the matched text is a Copernicus attribution string embedded in the page's JSON ('contains modified Copernicus Sentinel data (2018), processed by ESA, CC BY-SA 3.0 IGO'). It is not a licence statement for this indicator. probe_url of the landing page found no explicit licence link. Licence for this item is therefore not established.",
+    "agreement_status": null,
+    "attribution_text": null,
+    "commercial_use": "unknown",
+    "mixed_sources": null,
+    "url": null
+  },
+  "access": {
+    "method": "file_download",
+    "auth_required": false,
+    "reachable": true,
+    "classification": null,
+    "approx_size_bytes": null,
+    "request_process": "Landing page reachable (HTTP 200). Page lists 'Direct download' links for the 2005-2023 datasets; actual file URLs were not resolved. The only data_link found is the RSS feed, which was reachable (HTTP 200, 5,117 bytes)."
+  },
+  "declared_metadata": {
+    "has_missing_values": null,
+    "contains_pii": null,
+    "published": "2025-12-05",
+    "page_last_modified": "2026-10-27",
+    "status_on_page": "Current dataset 2005-2023; 2005-2022, 2005-2021, 2005-2020 listed as 'Superseded or restricted'"
+  },
+  "documentation_excerpts": [
+    "This indicator provides information on the number of deaths in the EU-27 Member States attributable to long-term exposure to fine particulate matter (PM2.5) since the year 2005.",
+    "Premature deaths due to exposure to fine particulate matter PM2.5 (2005-2023) ... Published: 5 Dec 2025 Temporal coverage: 2005-2023",
+    "Premature deaths due to exposure to fine particulate matter PM2.5 (2005-2022) ... Superseded Published: 12 Dec 2024 Temporal coverage: 2005-2022"
+  ],
+  "quality_notes": [
+    "Version status: the 2005-2023 release is current; 2005-2022 (published 12 Dec 2024) is marked 'Superseded'. Use the 2005-2023 release.",
+    "Coverage gap: the data period starts in 2005, so it does not cover the 2004-03-10 to 2005-04-04 prototype window in full. It ends in 2023, so it does not cover the 2024-2025 production window at all.",
+    "Grain mismatch: the data is annual and national or NUTS-region. It cannot meet the hourly or daily needs N1-N4; it can only serve N6 (annual national context).",
+    "Date anomaly: the RSS feed header has a build date of 28 Nov 2026, which is after the as_of date of 2026-10-15. The item's 'Last modified 27 Oct 2026' also post-dates as_of. Treat these metadata dates with caution.",
+    "The landing page is an EEA Datahub item with no structured metadata (jsonld_datasets empty), so the field-level schema, the code system and the licence could not be confirmed from the page."
+  ],
+  "provenance": [
+    {
+      "claim": "Landing page is an EEA Datahub item titled '[EU SDG 11_52] Premature deaths due to exposure to fine particulate matter (PM2.5)', published 05 Dec 2025, with data coverage 2005-2023 and superseded releases 2005-2022/2021/2020.",
+      "evidence": "inspect_dataset_link and probe_url on https://www.eea.europa.eu/en/datahub/datahubitem-view/6628e569-49a6-412f-a6a9-cca8ecafee5e"
+    },
+    {
+      "claim": "Indicator covers EU-27 Member States, annual, from 2005, with NUTS2 and NUTS3 variants and formats Excel, CSV, SQL, REST, JSON.",
+      "evidence": "probe_url text_start of the landing page (same URL)"
+    },
+    {
+      "claim": "Landing page is reachable with HTTP 200 and no login requirement. RSS feed is reachable (HTTP 200, 5117 bytes, content-type application/rss+xml).",
+      "evidence": "inspect_dataset_link status 200; probe_url on .../datahub_rss.xml"
+    },
+    {
+      "claim": "The only licence string found is a Copernicus attribution inside page JSON ('CC BY-SA 3.0 IGO'), not a stated licence for this dataset.",
+      "evidence": "inspect_dataset_link licence snippet, found_in 'text'; probe_url licence_links empty"
+    },
+    {
+      "claim": "Owner is EEA: the page is in the EEA website and the indicator is 'EEA Indicator AIR007' per the page links.",
+      "evidence": "probe_url text_start of the landing page"
+    }
+  ],
+  "unknowns": [
+    "Field-level schema, variable names, units and code system (ISO2 vs names vs NUTS codes) of the downloadable files: no file was sampled and no download URL was resolved.",
+    "Licence and reuse terms for this specific EEA dataset: no explicit statement was found; the only string is the Copernicus attribution.",
+    "Refresh cadence of the indicator.",
+    "Method and uncertainty of the premature-death estimate (modelled, not observed); the source does not appear to state this in the fetched text.",
+    "Whether a 2024 or 2025 release exists or is planned, given the data ends in 2023.",
+    "Whether the 2026 modification date reflects a new release, since the as_of date is 2026-10-15."
+  ]
+}

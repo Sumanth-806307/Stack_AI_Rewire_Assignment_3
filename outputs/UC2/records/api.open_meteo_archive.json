@@ -1,0 +1,131 @@
+{
+  "source_id": "api.open_meteo_archive",
+  "kind": "public_api",
+  "title": "Open-Meteo Historical Weather API (reanalysis archive)",
+  "summary": "Gridded historical weather reanalysis served by the Open-Meteo archive endpoint. Returns daily and hourly values for any latitude/longitude; the daily variable profiled is temperature_2m_max (°C). Grain is daily for the requested point, which the API resolves to a model grid cell (about 45.448 N, 9.169 E, elevation 138 m, for the Milan probe point), not to a weather station. Probes confirmed responses for 2023-06-01 to 2023-06-03 and 2026-03-29 to 2026-03-31, so both use-case windows are reachable in principle. The shop's city is not named in any source read, so the point location for Valdena Gelato is still to be decided.",
+  "schema": {
+    "documented": "structured",
+    "field_count": 3,
+    "fields": [
+      {
+        "name": "daily.time",
+        "description": "Date of the daily value, ISO 8601 (YYYY-MM-DD) in the requested timezone",
+        "pii": false,
+        "type": "date",
+        "unit": "iso8601"
+      },
+      {
+        "name": "daily.temperature_2m_max",
+        "description": "Maximum 2 m air temperature over the day",
+        "pii": false,
+        "type": "float",
+        "unit": "°C"
+      },
+      {
+        "name": "hourly.temperature_2m",
+        "description": "Hourly 2 m air temperature (returned because the register default_query requests hourly variables)",
+        "pii": false,
+        "type": "float",
+        "unit": "°C"
+      }
+    ],
+    "notes": "Structure confirmed from JSON responses to probe calls. The shape also returns latitude, longitude, elevation, utc_offset_seconds and timezone, plus hourly shortwave_radiation (W/m²). Full variable documentation is at the docs_url, which was not read."
+  },
+  "temporal": {
+    "start": "2023-06-01",
+    "end": "2026-03-31",
+    "grain": "daily",
+    "metadata_last_updated": null,
+    "open_ended": null,
+    "refresh_cadence": "unknown"
+  },
+  "spatial": {
+    "coverage": [
+      "IT"
+    ],
+    "code_system": "decimal latitude/longitude (WGS84) at grid-cell resolution; no country or city code",
+    "notes": "The endpoint is global. Italy coverage comes from the coordinates the caller supplies. The Valdena shop location is not stated in the use-case spec or in the candidate record; the candidate cites decisions.md, which was not read. Probe coordinates were Milan (45.46, 9.19) for test purposes only and are not a shop location decision. The earliest available archive date was not established: the probes only covered 2023-06 and 2026-03."
+  },
+  "ownership": {
+    "owner": "Open-Meteo (open-source project; maintainer Zippenfenig per the licence page citation)",
+    "publisher": "Open-Meteo.com",
+    "steward": null
+  },
+  "licence": {
+    "name": "CC BY 4.0",
+    "evidence": "probe_url https://open-meteo.com/en/licence: 'API data are offered under Attribution 4.0 International (CC BY 4.0)'. The same page lists upstream sources with separate terms: Copernicus Climate Change Service C3S (reanalysis) is marked '( Licence )' and links to Copernicus licence-to-use PDFs; DWD, ECMWF and others are listed under CC-BY. The page does not state which upstream feeds the historical archive, so the reanalysis-specific licence is unconfirmed. Attribution to Open-Meteo is required. Register agreement_status is not_required_open_data with approved_purposes prototyping and production, but policy.open_data_links says production use of any external dataset needs Legal sign-off.",
+    "agreement_status": "not_required_open_data (register); production use needs Legal sign-off per policy.open_data_links",
+    "attribution_text": "Weather data by Open-Meteo.com (link required next to displayed data, per licence page)",
+    "commercial_use": "yes",
+    "mixed_sources": true,
+    "url": "https://open-meteo.com/en/licence"
+  },
+  "access": {
+    "method": "rest_api",
+    "auth_required": false,
+    "reachable": true,
+    "approx_size_bytes": null,
+    "classification": "public",
+    "request_process": "No key needed for the probes. Coordinates and timezone are set per request. Register default_query is Lisbon (38.72, -9.14) with timezone UTC and must be overridden. Production use needs Legal sign-off per the open-data policy."
+  },
+  "declared_metadata": {
+    "has_missing_values": null,
+    "contains_pii": "no",
+    "register_agreement_status": "not_required_open_data",
+    "register_approved_purposes": [
+      "prototyping",
+      "production"
+    ],
+    "licence_page_text": "API data are offered under Attribution 4.0 International (CC BY 4.0)"
+  },
+  "documentation_excerpts": [
+    "API data are offered under Attribution 4.0 International (CC BY 4.0) (open-meteo.com/en/licence)",
+    "Weather reanalysis, air quality forecasts and elevation data from Copernicus Climate Change Service C3S ( Licence ) (open-meteo.com/en/licence)",
+    "Keep probe ranges to a few days (register api.open_meteo_archive param_notes)",
+    "Production use of any external dataset needs Legal sign-off. (register policy.open_data_links notes)"
+  ],
+  "sample_findings": [
+    "daily.temperature_2m_max (°C): 6 values from 2023-06-01 to 2023-06-03 (25.3, 25.7, 24.9) and 2026-03-29 to 2026-03-31 (18.2, 19.2, 15.5). All numeric and plausible for the season; no sentinel or negative values in these probes.",
+    "daily.time: ISO 8601 YYYY-MM-DD, returned in the requested Europe/Rome timezone (utc_offset_seconds 3600).",
+    "hourly.temperature_2m (°C) and hourly.shortwave_radiation (W/m²) were returned because of the register default_query; shortwave_radiation showed 0.0 at night hours in the probes.",
+    "Only 3-day windows were probed, so missing-day gaps, coverage start and reanalysis quality over the full history are not verified."
+  ],
+  "quality_notes": [
+    "Gridded reanalysis, not a station observation: the response gives grid-cell coordinates (45.448, 9.169) and elevation 138 m for the Milan test point. Values may differ from a street-level or station reading, which matters for a shop-level daily temperature effect.",
+    "Register default_query (Lisbon 38.72, -9.14, timezone UTC) must be overridden for an Italian point. Probes used Milan coordinates with timezone Europe/Rome for testing only. The shop location is not recorded in any source read (decisions.md not read).",
+    "Licence conflict to resolve: the register marks production as approved, while policy.open_data_links says production needs Legal sign-off. The licence page's CC BY 4.0 statement covers Open-Meteo's API data, but the reanalysis upstream is C3S, which has its own Copernicus terms. Legal should confirm this before production use.",
+    "Licence page header shows Last-Modified 'Sat, 28 Nov 2026', which is after the spec as_of date of 2026-10-15. Treat the page date as unreliable and recheck the terms before relying on them.",
+    "Only 3-day windows were probed, so the full history window (2023-06-01 to 2025-05-31) and recent window (to 2026-03-31) are not fully verified for gaps. Verified endpoints are the first and last days of the windows, not the complete ranges.",
+    "The docs_url and variable definitions were not read, so reanalysis model, resolution and update lag are unknown."
+  ],
+  "provenance": [
+    {
+      "claim": "Register entry gives the endpoint https://archive-api.open-meteo.com/v1/archive, status not_required_open_data, approved_purposes prototyping and production, default_query Lisbon coordinates with timezone UTC, and terms_url https://open-meteo.com/en/licence.",
+      "evidence": "list_external_register (api.open_meteo_archive)"
+    },
+    {
+      "claim": "Licence page states API data are under CC BY 4.0, lists C3S reanalysis upstream with a separate Copernicus licence, and has a Last-Modified header of 28 Nov 2026.",
+      "evidence": "probe_url https://open-meteo.com/en/licence"
+    },
+    {
+      "claim": "Endpoint responds with JSON daily temperature_2m_max for 2023-06-01 to 2023-06-03 (grid cell 45.448, 9.169, elevation 138 m).",
+      "evidence": "call_public_api api.open_meteo_archive start 2023-06-01 end 2023-06-03"
+    },
+    {
+      "claim": "Endpoint responds with JSON daily temperature_2m_max for 2026-03-29 to 2026-03-31, so the recent window end is reachable.",
+      "evidence": "call_public_api api.open_meteo_archive start 2026-03-29 end 2026-03-31"
+    },
+    {
+      "claim": "Production use of external datasets requires Legal sign-off.",
+      "evidence": "list_external_register (policy.open_data_links notes)"
+    }
+  ],
+  "unknowns": [
+    "The Valdena shop's city or coordinates. The candidate cites decisions.md, which was not read.",
+    "The earliest date in the archive and any gaps over 2023-06 to 2026-03; only 3-day probes were run at each end.",
+    "Which upstream reanalysis (for example ERA5 via C3S) feeds the historical archive, and its exact licence terms.",
+    "Refresh cadence and update lag of the archive, and whether the coverage end is still advancing.",
+    "Whether Legal has signed off on production use, given the register and policy conflict.",
+    "Full variable definitions and reanalysis resolution, which are at docs_url and were not read."
+  ]
+}

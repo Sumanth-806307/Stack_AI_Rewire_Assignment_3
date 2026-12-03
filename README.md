@@ -256,3 +256,19 @@ Write these answers in this README, under this heading. Keep each answer short.
 - One change a new use case would need in the skill or the inputs.
 
 *The companies, people and internal documents are fictional. The public datasets and APIs are real; their terms belong to their providers and must be read at the source.*
+
+### Reuse check
+
+- **Steps that could not be followed as written:** the UC2 reuse check ran in `/tmp/reuse_uc2`, not in the working repository. The reuse subagent reported a Read-tool block outside the working directory. The correct `.claude/skills/data-discovery-agent/` folder exists; the scratch copy `/tmp/reuse_uc2` had only the misspelled `.claude/skills/data-discovert-agent/` folder, while the working copy's duplicate has now been removed. I confirmed that `search_plan.json` stores Planner hints under `need_plans[].external_data_hints`, not a top-level hints list. The copy already contained the gap work and all 52 gap tests passed, so it was not a fresh learner copy. Search citations are `vertexaisearch.cloud.google.com/grounding-api-redirect/...` links; search 2 timed out. Several publisher pages are outside the allowlist, so the reuse run could not check coverage against those pages and recorded refusals instead. UC2 has no prescribed dataset links.
+- **New-project replacement inputs:** replace `use_cases/<ID>.json` and its brief, `internal/<ID>_<client>/catalog_export.json`, the client wiki, `config/external_sources_register.json`, exact permitted hosts in `config/allowlist.json`, and `links/` or an agreed `outputs/<ID>/links.json` dataset list.
+- **UC1/UC2-specific values:** the UC1 UCI, Eurostat, and Chicago link examples and UC2 Milan probe coordinates are case data, not reusable thresholds. The skill should replace coordinates, need IDs, windows, catalog fields, and owner names from the new use-case contract rather than hard-coding them.
+
+### Delivery reflection
+
+For the UC1 memo and source reviews, I supplied the use-case decisions, gate reasons, owners, conditions, and sign-off; the assistant ran the agents, produced traces and records, and prepared the draft memo and review text. The UCI, EEA, Eurostat and rejected-source evidence and the licence/window claims should be checked against `outputs/UC1/` before submission. I did not measure the review time. The final UC1 profile/assess/memo run in `outputs/UC1/run_history.jsonl` used 33 model calls, 404,697 input tokens, 77,966 output tokens, 24 tool calls, and made 4 HTTP requests with 2 refusals.
+
+### Ownership
+
+- **Selected/rejected source:** I accepted the UCI 360 link and the OpenAIRE-hosted Zenodo suggestion in `outputs/UC1/gate_decisions.json`. I did not reject the OpenAIRE link at the gate; the agent assessed it `not_feasible` because `explore.openaire.eu` was refused by the guardrail, and no licence or usable schema or temporal dates were read. The refusal is the agent's finding rather than an unsupported conclusion of my own.
+- **Rule or correction:** I requested Claude to implement the temporal-window/staleness rule in `discovery_agent/risk_rules.py`. The G4 acceptance tests pass in this repo. It measures overlap with contract windows and raises `COV-PARTIAL-WINDOW`, `COV-OUT-OF-WINDOW`, or `FRS-STALE` from each record's dates.
+- **Change for a new use case:** a new project needs new catalog exports, wiki pages, need/window definitions, registered APIs, exact dataset links and exact allowed hosts; the skill's workflow and calibration structure can remain reusable, but any host change requires a written G6 justification.

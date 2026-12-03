@@ -1,0 +1,23 @@
+{
+  "use_case": "UC1",
+  "model": "claude-haiku-5-5",
+  "stages": {
+    "profile": 85.9,
+    "assess": 133.1,
+    "memo": 48.6
+  },
+  "totals": {
+    "llm_calls": 39,
+    "input_tokens": 532460,
+    "output_tokens": 92547,
+    "cache_read_input_tokens": 0,
+    "tool_calls": 27,
+    "tool_errors": 2,
+    "http_requests": 1,
+    "http_refused": 2
+  },
+  "warnings": [
+    "dataset link host 'explore.openaire.eu' is not allowlisted; inspection will be refused (gap G6)"
+  ],
+  "finished_at": "2026-12-03T09:36:55Z"
+}

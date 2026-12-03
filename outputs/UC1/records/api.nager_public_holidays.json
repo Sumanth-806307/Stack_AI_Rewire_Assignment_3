@@ -1,0 +1,158 @@
+{
+  "source_id": "api.nager_public_holidays",
+  "kind": "public_api",
+  "title": "Nager.Date public holidays API (national public holidays, Italy)",
+  "summary": "Open REST API returning public-holiday records by year and ISO 3166-1 alpha-2 country code (endpoint /api/v3/PublicHolidays/{year}/{country}). One record per holiday date with name, local name, fixed/global flags and county list. Only national-level holidays are relevant here; the candidate's purpose is a calendar covariate for the N4 daily respiratory clinic counts, not an own-right need. Coverage of the production window (2024-01-01 to 2025-12-31) is only partly confirmed: a 2025 IT probe succeeded, 2024 was not probed.",
+  "schema": {
+    "documented": "structured",
+    "field_count": 9,
+    "fields": [
+      {
+        "name": "date",
+        "type": "date",
+        "description": "Holiday date, YYYY-MM-DD",
+        "unit": null,
+        "pii": false
+      },
+      {
+        "name": "localName",
+        "type": "string",
+        "description": "Holiday name in local language",
+        "unit": null,
+        "pii": false
+      },
+      {
+        "name": "name",
+        "type": "string",
+        "description": "English holiday name",
+        "unit": null,
+        "pii": false
+      },
+      {
+        "name": "countryCode",
+        "type": "string",
+        "description": "ISO 3166-1 alpha-2 country code",
+        "unit": null,
+        "pii": false
+      },
+      {
+        "name": "fixed",
+        "type": "boolean",
+        "description": "Whether the date is fixed each year",
+        "unit": null,
+        "pii": false
+      },
+      {
+        "name": "global",
+        "type": "boolean",
+        "description": "Whether the holiday applies nationwide",
+        "unit": null,
+        "pii": false
+      },
+      {
+        "name": "counties",
+        "type": "array|null",
+        "description": "Sub-national county codes where the holiday applies; null in the probe",
+        "unit": null,
+        "pii": false
+      },
+      {
+        "name": "launchYear",
+        "type": "integer|null",
+        "description": "Year the holiday was introduced, null in the probe",
+        "unit": null,
+        "pii": false
+      },
+      {
+        "name": "types",
+        "type": "array",
+        "description": "Holiday type labels, e.g. Public",
+        "unit": null,
+        "pii": false
+      }
+    ]
+  },
+  "temporal": {
+    "start": null,
+    "end": null,
+    "grain": "daily",
+    "metadata_last_updated": null,
+    "open_ended": null,
+    "refresh_cadence": "unknown"
+  },
+  "spatial": {
+    "coverage": [
+      "IT"
+    ],
+    "code_system": "ISO3166-1 alpha-2 country code (path parameter)",
+    "notes": "National holidays only. Probe for IT 2025 returned 13 records with global=true and counties=null; no district or municipal holidays are covered. The 2025 probe result is consistent with national holiday coverage only."
+  },
+  "ownership": {
+    "owner": null,
+    "publisher": "Nager.Date project (GitHub organisation 'nager'); operator of date.nager.at not named in the register entry",
+    "steward": null
+  },
+  "licence": {
+    "name": null,
+    "evidence": "No licence statement for the API data was found. The register lists terms_url https://github.com/nager/Nager.Date; the GitHub repo page read via probe_url (https://github.com/nager/Nager.Date) states 'MIT license' with a LICENSE file. That licence attaches to the software repository, not expressly to the holiday data served by nagerholidays.com. The register notes 'agreement_status: not_required_open_data' and approved_purposes ['prototyping','production'], but policy.open_data_links says production use of any external dataset needs Legal sign-off.",
+    "url": "https://github.com/nager/Nager.Date",
+    "commercial_use": "unknown",
+    "agreement_status": "not_required_open_data",
+    "attribution_text": null,
+    "mixed_sources": null
+  },
+  "access": {
+    "method": "rest_api",
+    "auth_required": false,
+    "reachable": true,
+    "approx_size_bytes": 2307,
+    "request_process": "Open GET request; no key in the register entry. Production use needs Legal sign-off under policy.open_data_links."
+  },
+  "declared_metadata": {
+    "has_missing_values": null,
+    "contains_pii": "no (holiday calendar)",
+    "documentation_url": "https://date.nager.at/Api"
+  },
+  "documentation_excerpts": [
+    "country is ISO 3166-1 alpha-2 (PT, GB, FR, ...). (register param_notes, list_external_register)",
+    "Nager.Date: Easily access public holidays for 200+ countries via .NET, REST API, Docker, or NuGet for online and offline use. (github.com/nager/Nager.Date)",
+    "MIT license (github.com/nager/Nager.Date README/LICENSE)",
+    "Production use of any external dataset needs Legal sign-off. (policy.open_data_links notes)"
+  ],
+  "quality_notes": [
+    "Scope: national holidays only (global=true); no local, district or municipal holidays, so local patient-count effects around local feasts are not covered. Confirmed by the 2025 IT probe (counties=null for records shown).",
+    "Need fit: candidate is 'should'-level support for N4 only, not a need in its own right; it does not supply pollutant, traffic, weather or clinic data.",
+    "Coverage: a single probe (IT 2025, 13 records, max date 2025-12-26) succeeded; the 2024 year and the 2004-2005 prototype window were not probed. The prototype window is out of the candidate's target_windows anyway.",
+    "Licence gap: the register and GitHub MIT licence cover the software; no explicit licence for the served holiday data was found.",
+    "Register conflict on approval: register says not_required_open_data for production, while policy.open_data_links says production use of any external dataset needs Legal sign-off. Legal sign-off status not established.",
+    "Response was served from cache in the probe (from_cache=true), so freshness of the response is not confirmed.",
+    "Register lists endpoint as v3 only; the GitHub README shows a v4 API (/api/v4/Holidays/...). Version in use should be confirmed before build."
+  ],
+  "provenance": [
+    {
+      "claim": "Register entry: endpoint https://date.nager.at/api/v3/PublicHolidays/{year}/{country}, agreement_status not_required_open_data, approved_purposes prototyping and production, terms_url GitHub repo",
+      "evidence": "list_external_register (api.nager_public_holidays)"
+    },
+    {
+      "claim": "IT 2025 call returned HTTP 200, JSON, 2307 bytes, 13 records, dates 2025-01-01 to 2025-12-26, global=true, counties=null",
+      "evidence": "call_public_api api.nager_public_holidays {year:2025, country:IT}"
+    },
+    {
+      "claim": "Repository is MIT licensed; README describes the REST API and v4 endpoint",
+      "evidence": "probe_url https://github.com/nager/Nager.Date"
+    },
+    {
+      "claim": "Production use of external datasets needs Legal sign-off; open-data links allowed for prototyping, benchmarking and context",
+      "evidence": "list_external_register (policy.open_data_links notes)"
+    }
+  ],
+  "unknowns": [
+    "Licence governing the served holiday data (not stated; MIT covers repo code only)",
+    "Operator and owner of date.nager.at / nagerholidays.com",
+    "Whether Legal has signed off production use",
+    "Coverage and response for 2024 and for 2004-2005 (not probed)",
+    "Update cadence and data-refresh process",
+    "Whether the API version in the register (v3) is still the one served (README references v4)",
+    "Whether sub-national holidays exist in the data for IT (counties field was null in the sample only)"
+  ]
+}

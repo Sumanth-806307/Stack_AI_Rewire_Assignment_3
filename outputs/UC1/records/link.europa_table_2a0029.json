@@ -1,0 +1,100 @@
+{
+  "source_id": "link.europa_table_2a0029",
+  "kind": "dataset_link",
+  "title": "Eurostat sdg_11_52 table (landing page, premature deaths from PM2.5 exposure, per the candidate's description)",
+  "summary": "Candidate link to a Eurostat Data Browser table page, dataset code sdg_11_52, which the candidate describes as premature deaths due to exposure to fine particulate matter (PM2.5), the SDG 11.5.2 type indicator. The landing page was reachable (HTTP 200, text/html, 8,674 bytes) but returned no metadata, distribution or data links, so the table's content, period, geography and grain could not be verified from the link. It is a national-context candidate for need N6 only, not a source of hourly station data.",
+  "schema": {
+    "documented": "none",
+    "fields": [],
+    "field_count": null,
+    "notes": "No field list was readable. The landing page text_start is only a browser-upgrade notice and no table dimensions or column names were returned. No data file was sampled."
+  },
+  "temporal": {
+    "start": null,
+    "end": null,
+    "grain": "unknown",
+    "metadata_last_updated": null,
+    "open_ended": null,
+    "refresh_cadence": null
+  },
+  "spatial": {
+    "coverage": [],
+    "code_system": null,
+    "notes": "Eurostat indicators are usually national or EU-level, but the coverage and geo codes of this table were not readable from the landing page. The IT scope of UC1 is unverified."
+  },
+  "ownership": {
+    "owner": null,
+    "publisher": "Eurostat (European Commission) per the ec.europa.eu host; not confirmed by any metadata read",
+    "steward": null
+  },
+  "licence": {
+    "name": null,
+    "attribution_text": null,
+    "commercial_use": "unknown",
+    "evidence": "inspect_dataset_link returned licence_name null, licence_url null, found_in null and no licence_snippets. probe_url on https://ec.europa.eu/eurostat/about-us/policies/copyright returned HTTP 404, so no reuse terms were read. The register's policy.open_data_links entry allows open datasets for prototyping, benchmarking and context only, subject to the licence read at source. No licence was found, so it is not established.",
+    "url": null,
+    "agreement_status": "not_required_open_data (policy.open_data_links); dataset licence unknown",
+    "mixed_sources": null
+  },
+  "access": {
+    "method": "manual_export",
+    "auth_required": false,
+    "reachable": true,
+    "approx_size_bytes": null,
+    "classification": null,
+    "request_process": "Landing page only. No data file or API endpoint was located in the link. Eurostat is not on the external register, so no API probe was run."
+  },
+  "declared_metadata": {
+    "has_missing_values": null,
+    "contains_pii": null,
+    "status": null,
+    "licence_declared": null
+  },
+  "documentation_excerpts": [
+    "meta_description: \"\" (empty)",
+    "text_start: \"Skip to Content You are using an outdated browser. Please upgrade your browser to improve your experience.\"",
+    "jsonld_datasets: [] and data_links: []"
+  ],
+  "quality_notes": [
+    "The landing page carries no structured metadata, no licence and no data links, so table contents cannot be verified from the link.",
+    "Candidate says the table covers premature deaths from PM2.5 exposure; this was not confirmed by any text on the page.",
+    "No sample was taken. Period, geography and grain are unknown.",
+    "Not in the external register. Only the open-data policy applies, and only for prototyping, benchmarking and context. Production use needs Legal sign-off.",
+    "Need N6 is 'could' priority and national annual context, so this source cannot serve N1-N5."
+  ],
+  "sample_findings": [],
+  "provenance": [
+    {
+      "claim": "The link resolves to a landing page (HTTP 200, text/html, 8,674 bytes) with link_type landing_page and no structured metadata",
+      "evidence": "inspect_dataset_link url=https://ec.europa.eu/eurostat/databrowser/view/sdg_11_52/default/table?lang=en"
+    },
+    {
+      "claim": "No licence was found on the landing page",
+      "evidence": "inspect_dataset_link licence fields null; found_in null"
+    },
+    {
+      "claim": "The Eurostat copyright/reuse page was not available (HTTP 404)",
+      "evidence": "probe_url https://ec.europa.eu/eurostat/about-us/policies/copyright"
+    },
+    {
+      "claim": "Open-data policy: allowed for prototyping, benchmarking, context; production needs Legal sign-off; licence read at source",
+      "evidence": "list_external_register policy.open_data_links"
+    },
+    {
+      "claim": "Eurostat is not in the external register and no API is listed for it",
+      "evidence": "list_external_register (full list: policy.open_data_links, api.open_meteo_archive, api.nager_public_holidays, vendor.atmosdata_pro)"
+    },
+    {
+      "claim": "The internal catalog has no entry for this Eurostat table; the only hit was the city station readings",
+      "evidence": "search_internal_catalog 'Eurostat SDG 11.5.2 premature deaths PM2.5 exposure'"
+    }
+  ],
+  "unknowns": [
+    "Table contents: indicator name, unit, dimensions and values (the candidate's description is not verified).",
+    "Temporal coverage and update cadence.",
+    "Geographic coverage, and whether Italy (IT) and its regions are included.",
+    "Licence and reuse terms for this dataset.",
+    "Owner, steward and last-updated date.",
+    "Whether a machine-readable data file or API exists for this table, and its size."
+  ]
+}
