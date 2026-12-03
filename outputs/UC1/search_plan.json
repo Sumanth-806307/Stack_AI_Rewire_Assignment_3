@@ -1,0 +1,164 @@
+{
+  "use_case": "UC1 - Air quality and traffic: poor-air-day explanation and next-day patient warning (Valdena Civic Health Office, IT)",
+  "objective_summary": "Decide whether the Health Office can (a) prototype a next-day poor-air warning method on public hourly Italian air-quality readings for 2004-03-10 to 2005-04-04 while city station data is requested, and (b) build the production model on two years (2024-01-01 to 2025-12-31) of the city's own air-quality, traffic, weather and daily district clinic counts. The output also has to say which data cannot be used (expired vendor feed, patient-level records outside scope) and which red flags must be cleared before profiling.",
+  "need_plans": [
+    {
+      "need_id": "N1",
+      "interpretation": "Hourly concentrations of NO2 and/or PM2.5 (or PM10 as fallback) per monitoring station in an Italian city, covering the prototype window 2004-03-10 to 2005-04-04 and the production window 2024-01-01 to 2025-12-31. Station identity, pollutant, unit and timezone must be explicit.",
+      "internal_queries": [
+        "hourly air quality NO2 PM2.5 station readings",
+        "centralina qualita aria oraria",
+        "ARPA monitoring station hourly concentrations",
+        "city station data request air pollutant feed",
+        "air quality hourly 2004 2005 prototype"
+      ],
+      "external_data_hints": [
+        "Italian regional environmental agency (ARPA/APPA) open-data portal or national ISPRA air-quality archive: hourly NO2/PM2.5 by station for a northern Italian city (e.g. Lombardy, Piedmont, Veneto, Emilia-Romagna), covering 2004-03 to 2005-04. Trap: many portals only publish from 2010 onward; check that the 2004-2005 window exists and that units are ug/m3 and times are UTC or CET."
+      ],
+      "register_ids": [
+        "policy.open_data_links"
+      ],
+      "acceptance_criteria": [
+        "Hourly (or finer) grain for at least one pollutant (NO2 or PM2.5) for the full prototype window, with no multi-week gaps",
+        "Station identifier, pollutant, unit and timezone documented",
+        "Licence read at source and compatible with prototyping (open-data policy)",
+        "For production: city station data for 2024-01-01 to 2025-12-31 received and covers the full window"
+      ],
+      "likely_pitfalls": [
+        "Public archives for 2004-2005 may be sparse or station-count changes across years",
+        "Units differ (ug/m3 vs mg/m3) and timestamps may be CET local vs UTC, causing DST shifts",
+        "Station relocations or renamed station codes break time series",
+        "Prototype city location must be justified and recorded in decisions.md; the public station city may differ from the client city"
+      ]
+    },
+    {
+      "need_id": "N2",
+      "interpretation": "Hourly vehicle traffic counts or flow proxies on roads near the monitoring stations for the production window 2024-01-01 to 2025-12-31 in the client city.",
+      "internal_queries": [
+        "traffic counts hourly road sensors",
+        "traffic flow loop detectors city",
+        "traffic intensity veicoli ora",
+        "ZTL or urban mobility traffic data",
+        "traffic station ID linked to air monitor"
+      ],
+      "external_data_hints": [
+        "Municipal or regional mobility open-data portal (city traffic sensor feed, or regional road traffic counts) with hourly vehicle counts on links near the ARPA stations, 2024-2025. Trap: counts may be daily averages, or sensor locations may not be near the air monitors; check for a join key."
+      ],
+      "register_ids": [],
+      "acceptance_criteria": [
+        "Hourly vehicle counts (or equivalent) for at least the production window",
+        "Sensor locations documented, with distance to each air-quality station stated",
+        "Licence and owner documented; production use needs Legal sign-off"
+      ],
+      "likely_pitfalls": [
+        "Sensor outages produce zeros that look like low traffic; need missingness flags",
+        "Sensor relocation or renumbering across 2024-2025",
+        "No register source covers traffic; do not assume a public source exists without a licence"
+      ]
+    },
+    {
+      "need_id": "N3",
+      "interpretation": "Hourly air temperature and relative humidity for the prototype window 2004-03-10 to 2005-04-04 and the production window 2024-01-01 to 2025-12-31 at a location justified for the client city (Italy).",
+      "internal_queries": [
+        "hourly temperature humidity weather station",
+        "meteo UR temperatura oraria",
+        "weather observations city station",
+        "ARPA meteo station data",
+        "reanalysis weather archive"
+      ],
+      "external_data_hints": [
+        "Open-Meteo historical reanalysis (already in register) for the chosen coordinates; alternatively the ARPA meteorological station co-located with the air monitor (observed, better for production). Trap: reanalysis is modelled, not observed; record that difference."
+      ],
+      "register_ids": [
+        "api.open_meteo_archive"
+      ],
+      "acceptance_criteria": [
+        "Hourly temperature_2m and relative humidity for both windows at a justified coordinate (record city choice in decisions.md)",
+        "Source stated as modelled reanalysis vs observed station",
+        "Timezone set explicitly (UTC used in the register default) and aligned with air-quality timestamps",
+        "Do not use vendor.atmosdata_pro: agreement expired 2025-12-31 and API key revoked"
+      ],
+      "likely_pitfalls": [
+        "Register default coordinates (Lisbon) are not the client location; must be overridden",
+        "Relative humidity variable not in the register's default hourly list; must be requested explicitly",
+        "Probe calls must stay to a few days; full-window pulls should be checked against terms",
+        "Reanalysis vs observation mismatch on poor-air days"
+      ]
+    },
+    {
+      "need_id": "N4",
+      "interpretation": "Daily count of respiratory clinic visits by district of the client city for 2024-01-01 to 2025-12-31, aggregated so no individual is identifiable.",
+      "internal_queries": [
+        "respiratory clinic visits daily",
+        "ambulatorio visite respiratorie",
+        "clinic attendance by district",
+        "patient visits ICD respiratory codes aggregated",
+        "health office visit counts district"
+      ],
+      "external_data_hints": [],
+      "register_ids": [],
+      "acceptance_criteria": [
+        "Daily counts by district covering 2024-01-01 to 2025-12-31 with no gaps",
+        "Counts are aggregated; small cells suppressed per the clinic's disclosure rule",
+        "Definition of respiratory visit (codes used) documented"
+      ],
+      "likely_pitfalls": [
+        "Coding changes or clinic system migration mid-window",
+        "Weekend/holiday patterns need the holiday calendar (Nager covers national holidays only, not local)",
+        "Counts by district may use different district boundaries across years"
+      ]
+    },
+    {
+      "need_id": "N5",
+      "interpretation": "Patient-level clinic visit events (one row per visit) for the production window. Out of scope per the brief: the clinic may only share daily counts by district.",
+      "internal_queries": [
+        "patient visit records",
+        "clinic visit event log",
+        "EHR visits patient-level",
+        "individual patient records respiratory"
+      ],
+      "external_data_hints": [],
+      "register_ids": [],
+      "acceptance_criteria": [
+        "Not used. Any patient-level extract needs a lawful basis and DPIA; out of scope for this discovery unless the client decides otherwise"
+      ],
+      "likely_pitfalls": [
+        "Personal data; must not be copied into outputs",
+        "Re-identification risk from small district and daily cells"
+      ]
+    },
+    {
+      "need_id": "N6",
+      "interpretation": "National yearly estimates of deaths attributable to PM2.5 for Italy, annual grain, covering the prototype and production windows' years (2004-2005 and 2024-2025).",
+      "internal_queries": [
+        "deaths attributable PM2.5 Italy",
+        "mortality air pollution national yearly",
+        "burden of disease PM2.5 annual",
+        "EEA air quality mortality Italy"
+      ],
+      "external_data_hints": [
+        "National statistics or EEA/WHO/IHME burden-of-disease publication giving annual PM2.5-attributable deaths for Italy, covering 2004-2005 and 2024-2025. Trap: estimates are modelled and revised; the year range may not cover both windows; check the exact year and version."
+      ],
+      "register_ids": [
+        "policy.open_data_links"
+      ],
+      "acceptance_criteria": [
+        "Annual Italy-level figure for each year needed, with the source version and date stated",
+        "Method/model documented as modelled estimate"
+      ],
+      "likely_pitfalls": [
+        "Series revisions shift historical values",
+        "Coverage of 2024-2025 may lag publication"
+      ]
+    }
+  ],
+  "open_questions": [
+    "Which Italian city should be the prototype and proxy location? Must be justified and recorded as an assumption in decisions.md; the client city is not named in any source.",
+    "Has the city's station data request been raised, with a date and owner? Does it cover NO2/PM2.5 for 2024-2025?",
+    "Is there any traffic data source owned by the city or region, and under what licence? No register source covers traffic (N2).",
+    "Renewal of the AtmosData Pro contract is pending with Procurement; does any weather or air data need it, or can ARPA/Open-Meteo replace it?",
+    "Does the clinic's disclosure rule allow district daily counts, and what is the minimum cell size?",
+    "Is the clinic's respiratory visit definition (codes) agreed, and did the clinic system change during 2024-2025?",
+    "Does the Health Office accept Open-Meteo reanalysis for production weather, or must observed station data be used?"
+  ]
+}

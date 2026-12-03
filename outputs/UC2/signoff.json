@@ -1,0 +1,42 @@
+{
+  "reviewer": "Sumanth H",
+  "verdict": "proceed_with_conditions",
+  "conditions": [
+    {
+      "text": "Approve analytics access to daily_by_product, supply a validated old-to-new product code crosswalk for the 2024-04-01 'L'-suffix change, and confirm closed-day row and unit sign conventions.",
+      "owner": "Retail Operations",
+      "due": "2026-12-05"
+    },
+    {
+      "text": "Approve analytics access to store.calendar, confirm closed-day storage logic (is_open=false vs. omitted rows), and reconcile the ~1,500 rows against ~1,740 calendar days.",
+      "owner": "Store Operations",
+      "due": "2026-12-05"
+    },
+    {
+      "text": "Confirm production approval and upstream Copernicus C3S terms for Open-Meteo archive, and confirm data reuse licence and attribution for Nager.Date holidays.",
+      "owner": "Legal",
+      "due": "2026-12-10"
+    },
+    {
+      "text": "Confirm and record the Valdena Gelato Shop municipality, latitude/longitude, and timezone in decisions.md to replace the Milan probe coordinates.",
+      "owner": "Valdena Gelato Shop client",
+      "due": "2026-12-02"
+    }
+  ],
+  "agreements": [
+    {
+      "source_id": "internal.sales.daily_by_product",
+      "reason": "Agreed to treat the 2024-02-05 to 2024-03-10 till-migration window documented in the wiki as missing data rather than zero sales during analysis."
+    },
+    {
+      "source_id": "api.nager_public_holidays",
+      "reason": "Agreed to retain Nager.Date conditionally for N4 ('should' priority) pending Legal licence sign-off and manual verification of 2025 holidays and regional patron days."
+    }
+  ],
+  "overrides": [],
+  "traced_conclusion": {
+    "source_id": "internal.sales.daily_by_product",
+    "record_field": "temporal.open_ended",
+    "could_change_if": "Retail Operations confirms that the 2024-02-05 to 2024-03-10 till-migration gap represents a permanent pre-migration cutoff rather than a temporary outage inside an open-ended series."
+  }
+}

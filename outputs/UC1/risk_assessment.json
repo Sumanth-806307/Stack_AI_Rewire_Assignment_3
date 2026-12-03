@@ -1,0 +1,396 @@
+{
+  "assessments": [
+    {
+      "source_id": "internal.airq.station_readings",
+      "verdict": "feasible_with_conditions",
+      "red_flags": [
+        {
+          "code": "ACC-RESTRICTED",
+          "evidence": "access.method warehouse_sql, auth_required true, classification internal; request_process 'Request to the Environment Monitoring Unit'. No evidence a request was raised or granted.",
+          "severity": "major"
+        },
+        {
+          "code": "GOV-CATALOG-WIKI-CONFLICT",
+          "evidence": "Catalog status 'active', last_refreshed 2026-10-14. Wiki station_network (last_edited 2024-07-01) says station VR-03 was switched off 2024-06-30. Catalog does not reflect this.",
+          "severity": "major"
+        },
+        {
+          "code": "DQ-SENTINEL-VALUES",
+          "evidence": "No documented missing-value or sentinel coding in the catalog. Sentinel coding must be declared before use; not verified because no sample was taken.",
+          "severity": "major"
+        }
+      ],
+      "conditions": [
+        "Environment Monitoring Unit approves and grants the warehouse access request before any pull.",
+        "Environment Monitoring Unit confirms current status of VR-03 and any other station changes after 2024-07-01, and updates the catalog to match the wiki.",
+        "Declare the sentinel / missing-value coding for no2_ugm3 and pm25_ugm3 (for example -200 to null) after access is granted; do not use until declared.",
+        "Expect missingness for VR-03 from 2024-07-01; handle it explicitly in the method."
+      ],
+      "rationale": "Only internal source for hourly NO2/PM2.5 in the production window (N1 must). Two major flags (ACC-RESTRICTED and GOV-CATALOG-WIKI-CONFLICT) each have a named resolver (Environment Monitoring Unit), and the sentinel coding is a named condition, so the source is feasible_with_conditions. It cannot serve the prototype window.",
+      "who_can_resolve": [
+        "Environment Monitoring Unit (access approval, station status)",
+        "Project data steward for the catalog update"
+      ]
+    },
+    {
+      "source_id": "api.open_meteo_archive",
+      "verdict": "feasible_with_conditions",
+      "red_flags": [
+        {
+          "code": "LIC-MIXED",
+          "evidence": "Open-Meteo licence page: API data CC BY 4.0, but upstream sources have differing terms (DWD, ECMWF, KNMI, MeteoSwiss, ARPAE CC-BY; UK Met Office CC-BY-SA; NOAA, Meteo-France, JMA, CMC with no licence name shown; C3S reanalysis). Underlying reanalysis model not named.",
+          "severity": "major"
+        },
+        {
+          "code": "LIC-ATTRIBUTION",
+          "evidence": "Attribution text 'Weather data by Open-Meteo.com (link required, per licence page)'.",
+          "severity": "minor"
+        },
+        {
+          "code": "FRS-METADATA-DATE-MISLEADING",
+          "evidence": "Licence page 'last-modified' header 2026-11-28 is after the as_of date 2026-10-15 and describes the web page, not the data period.",
+          "severity": "minor"
+        }
+      ],
+      "conditions": [
+        "Legal confirms the upstream licence terms for the reanalysis component and the commercial-use position, and signs off production use (policy.open_data_links requires Legal sign-off for production; register says not_required_open_data; these conflict).",
+        "Client location coordinates are not in any source; the project records the point as an assumption in decisions.md. Lisbon default coordinates must not be used.",
+        "Request relative_humidity_2m explicitly; set timezone UTC and align to ts_utc of the air-quality source before joining; verify full date coverage for both windows (only a few days were probed).",
+        "Include attribution 'Weather data by Open-Meteo.com' and link to Open-Meteo.",
+        "Treat as modelled reanalysis, not station observation, and record that difference in the method."
+      ],
+      "rationale": "Serves N3 (must) across both windows. Its one major flag (LIC-MIXED) is resolvable through Legal; the other flags are minor. Only one major flag, so feasible_with_conditions.",
+      "who_can_resolve": [
+        "Legal (licence terms and production sign-off)",
+        "Project team (client coordinates assumption in decisions.md)"
+      ]
+    },
+    {
+      "source_id": "link.uci_360",
+      "verdict": "feasible_with_conditions",
+      "red_flags": [
+        {
+          "code": "LIC-NONCOMMERCIAL",
+          "evidence": "Licence metadata says CC BY 4.0, but notes say 'This dataset can be used exclusively for research purposes. Commercial purposes are fully excluded.' The two conflict.",
+          "severity": "blocker"
+        },
+        {
+          "code": "DQ-METADATA-CONTRADICTION",
+          "evidence": "Declared has_missing_values 'no', but notes say 'Missing values are tagged with -200 value.' Sample shows -200 in CO(GT), NMHC(GT), NOx(GT), NO2(GT), sensor, T, RH and AH columns.",
+          "severity": "major"
+        },
+        {
+          "code": "DQ-SENTINEL-VALUES",
+          "evidence": "-200 used as missing tag. NMHC(GT) about 90% -200 in sample; C6H6(GT) has 366 negatives (min -200), so the sentinel is also used there.",
+          "severity": "major"
+        },
+        {
+          "code": "FRS-STALE",
+          "evidence": "Data ends 2005-04-04, more than 5 years before as_of 2026-10-15 (rule flag). Kept: the window is historical by design, so this only limits use to prototype and is not a production source.",
+          "severity": "major"
+        },
+        {
+          "code": "INT-REPRESENTATIVENESS",
+          "evidence": "Single road-level site in 'an Italian city', no station or city identification. Cannot generalise city-wide or join to district clinic data.",
+          "severity": "major"
+        },
+        {
+          "code": "LIC-ATTRIBUTION",
+          "evidence": "Cite De Vito et al., Sens. and Act. B, Vol. 129, 2, 2008; DOI 10.24432/C59K5F.",
+          "severity": "minor"
+        }
+      ],
+      "conditions": [
+        "Prototype use only (LIC-NONCOMMERCIAL rule); Legal resolves the CC BY 4.0 vs research-only conflict before any use beyond prototyping.",
+        "Declare -200 as missing across all columns and exclude NMHC(GT); check C6H6(GT) negatives against the -200 tag before use.",
+        "Use only to build and test the method at this single site; do not generalise to city-wide exposure.",
+        "Confirm the 2005-02 vs 2005-04-04 end-date conflict and row count 9,357 vs 9,358.",
+        "Parse the non-padded time format (H:00:00).",
+        "Apply sensor calibration before using PT08 columns; use the reference CO/NO2 columns as the N1 target.",
+        "Include citation in attribution text."
+      ],
+      "rationale": "Only prototype-window source for hourly reference pollutant and temperature/humidity (N1 and N3 prototype). The blocker LIC-NONCOMMERCIAL and multiple majors (metadata contradiction, sentinel coding, staleness, single site) each have named conditions, and the source is restricted to prototype use.",
+      "who_can_resolve": [
+        "Legal (licence conflict)",
+        "Project data team (sentinel declaration, calibration)"
+      ]
+    },
+    {
+      "source_id": "internal.traffic.hourly_counts",
+      "verdict": "feasible_with_conditions",
+      "red_flags": [
+        {
+          "code": "ACC-RESTRICTED",
+          "evidence": "auth_required true, classification internal; request_process 'Request to the Mobility Office'. No connection attempted.",
+          "severity": "major"
+        },
+        {
+          "code": "GOV-CATALOG-WIKI-CONFLICT",
+          "evidence": "Wiki counter_replacement_2024 (last_edited 2024-04-02): counters replaced 2024-03-18, counts per direction before and both directions combined after, 'do not compare without adjusting'. Catalog (exported 2026-10-14) carries no note.",
+          "severity": "major"
+        },
+        {
+          "code": "INT-NO-JOIN-KEY",
+          "evidence": "Columns are counter_id, ts_local, vehicles only. No station_id, counter-to-station mapping or distance field, so 'near the monitoring stations' is unverified.",
+          "severity": "major"
+        },
+        {
+          "code": "DQ-DST-ARTEFACTS",
+          "evidence": "ts_local is 'local time (no UTC offset documented)'; DST handling must be set before joining to UTC timestamps.",
+          "severity": "minor"
+        }
+      ],
+      "conditions": [
+        "Mobility Office approves access request.",
+        "Mobility Office provides counter-to-station mapping and distances, or the 'near stations' claim is dropped and the limitation recorded.",
+        "Mobility Office documents the 2024-03-18 direction change and provides an adjustment method (or series is split at the break); catalog updated to match wiki.",
+        "Document ts_local timezone and DST rule before joining to UTC.",
+        "Check whether zeros represent sensor outages; no outage flags are documented."
+      ],
+      "rationale": "Only source for hourly vehicle traffic (N2 must, production window). Three majors (ACC-RESTRICTED, GOV-CATALOG-WIKI-CONFLICT, INT-NO-JOIN-KEY) under calibration rule 6 each have a named resolver (Mobility Office), so the source is feasible_with_conditions. The production series has a break inside the window that must be adjusted.",
+      "who_can_resolve": [
+        "Mobility Office (access, counter mapping, counter-change adjustment, catalog update)"
+      ]
+    },
+    {
+      "source_id": "internal.clinic.resp_visits_daily",
+      "verdict": "feasible_with_conditions",
+      "red_flags": [
+        {
+          "code": "ACC-RESTRICTED",
+          "evidence": "auth_required true, classification internal; request_process 'Request to Clinical Analytics'. No approval evidence in wiki or catalog.",
+          "severity": "major"
+        },
+        {
+          "code": "DQ-UNDOCUMENTED-SCHEMA",
+          "evidence": "Respiratory visit definition (diagnosis codes) undocumented; district code list and boundary history undocumented; column definitions one line each.",
+          "severity": "major"
+        },
+        {
+          "code": "GOV-PURPOSE-LIMITATION",
+          "evidence": "clinic_data_policy (last_edited 2025-02-01): 'Only daily counts by district (clinic.resp_visits_daily) may be used for this purpose.' The policy does not state whether a live warning model is within the purpose.",
+          "severity": "major"
+        },
+        {
+          "code": "DQ-SENTINEL-VALUES",
+          "evidence": "No documented small-cell suppression rule; low district-day counts may be disclosive. Coding of nulls and zeros not documented.",
+          "severity": "minor"
+        }
+      ],
+      "conditions": [
+        "Clinical Analytics approves access request.",
+        "Data Protection Office confirms that a live warning use is within the policy purpose and that district-day outputs (small cells) may be used.",
+        "Clinical Analytics documents the respiratory visit definition, district code list and any coding or boundary changes in 2024-2025.",
+        "Declare suppression and null coding before use."
+      ],
+      "rationale": "Serves N4 (should) only. Three majors (ACC-RESTRICTED, DQ-UNDOCUMENTED-SCHEMA, GOV-PURPOSE-LIMITATION) would only force not_feasible for a must need; each has a named resolver, so feasible_with_conditions. It is the only permitted clinic source for daily counts.",
+      "who_can_resolve": [
+        "Clinical Analytics (access, definitions, district code list)",
+        "Data Protection Office (purpose and disclosure)"
+      ]
+    },
+    {
+      "source_id": "api.nager_public_holidays",
+      "verdict": "feasible_with_conditions",
+      "red_flags": [
+        {
+          "code": "LIC-UNKNOWN",
+          "evidence": "No licence for the holiday data found. The GitHub MIT licence covers the software repo, not the data served by the API. Register says not_required_open_data; policy.open_data_links says production use needs Legal sign-off. Conflict unresolved.",
+          "severity": "blocker"
+        },
+        {
+          "code": "COV-GEO-MISMATCH",
+          "evidence": "National holidays only (global=true, counties=null in the 2025 IT probe). No local or municipal holidays, so local feasts are not covered.",
+          "severity": "major"
+        }
+      ],
+      "conditions": [
+        "Legal establishes the licence for the served holiday data and signs off production use.",
+        "Confirm 2024 coverage (only 2025 was probed) and the API version in use (register lists v3; GitHub README shows v4).",
+        "Document that local holidays are not covered; add a local calendar separately if needed.",
+        "Holiday data is a calendar covariate only; it does not supply N4 counts."
+      ],
+      "rationale": "Calendar covariate for N4 (should) only. The LIC-UNKNOWN blocker has a named resolver (Legal). Because this serves only a should need, the blocker does not force not_feasible.",
+      "who_can_resolve": [
+        "Legal (licence and production sign-off)"
+      ]
+    },
+    {
+      "source_id": "link.data_open_air_chicago_hour_aggre_d4970b",
+      "verdict": "not_feasible",
+      "red_flags": [
+        {
+          "code": "COV-GEO-MISMATCH",
+          "evidence": "Sensors are in City of Chicago, US (coverage ['US']). Use case geography is IT (Valdena, northern Italy). Chicago sensors cannot represent Valdena.",
+          "severity": "major"
+        },
+        {
+          "code": "LIC-UNKNOWN",
+          "evidence": "jsonld license null; inspect_dataset_link licence_name null, found_in null.",
+          "severity": "blocker"
+        },
+        {
+          "code": "ACC-UNREACHABLE",
+          "evidence": "sample_data_file to data.cityofchicago.org returned DOMAIN_NOT_ALLOWLISTED. Host not allowlisted; approver not named in sources.",
+          "severity": "blocker"
+        },
+        {
+          "code": "FRS-METADATA-DATE-MISLEADING",
+          "evidence": "dateModified 2026-11-30 and Catalog Last Checked 2026-12-02 post-date as_of 2026-10-15; metadata dates unreliable.",
+          "severity": "minor"
+        }
+      ],
+      "conditions": [],
+      "rationale": "Wrong geography for N1 (must, prototype) and no temporal coverage declared, so no overlap with the Italian prototype is established. Blockers include an unknown licence and an unreachable host. The geography mismatch cannot be fixed by any resolver, so not feasible.",
+      "who_can_resolve": []
+    },
+    {
+      "source_id": "link.europa_6628e569_49a6_412f_a6a9_c_2069b8",
+      "verdict": "feasible_with_conditions",
+      "red_flags": [
+        {
+          "code": "LIC-UNKNOWN",
+          "evidence": "Only licence string is a Copernicus attribution in page JSON ('CC BY-SA 3.0 IGO'), not a statement for this indicator. No explicit licence link found.",
+          "severity": "blocker"
+        },
+        {
+          "code": "COV-PARTIAL-WINDOW",
+          "evidence": "Data period 2005-01-01 to 2023-12-31. Prototype 2004-03-10 to 2005-04-04: about 24% covered. Production 2024-2025: 0% covered.",
+          "severity": "major"
+        },
+        {
+          "code": "FRS-METADATA-DATE-MISLEADING",
+          "evidence": "Page last modified 27 Oct 2026 and RSS build date 28 Nov 2026 are after as_of 2026-10-15 and describe the page, not the data.",
+          "severity": "minor"
+        },
+        {
+          "code": "DQ-UNDOCUMENTED-SCHEMA",
+          "evidence": "No field list or code system read; no file sampled (landing page only, jsonld empty).",
+          "severity": "major"
+        }
+      ],
+      "conditions": [
+        "Legal establishes the licence and reuse terms for the EEA indicator before use.",
+        "Read and sample a downloadable file to confirm schema and code system (ISO2 vs NUTS codes).",
+        "Use national annual context only; production window N6 remains unmet.",
+        "Use the 2005-2023 release; do not use superseded 2005-2022 or earlier releases."
+      ],
+      "rationale": "Could-priority annual national context (N6). Partial coverage of the prototype window and no production coverage. Since it serves only a could need, the LIC-UNKNOWN blocker and majors cannot make the overall verdict not_feasible; the blocker has a named resolver (Legal).",
+      "who_can_resolve": [
+        "Legal (licence)",
+        "Project data team (file schema check)"
+      ]
+    },
+    {
+      "source_id": "link.europa_table_2a0029",
+      "verdict": "not_feasible",
+      "red_flags": [
+        {
+          "code": "INT-DUPLICATE-SOURCE",
+          "evidence": "Candidate describes table sdg_11_52 as the PM2.5 premature-deaths SDG 11.5.2 indicator, the same indicator as the EEA item. Superseded by link.europa_6628e569 (EEA, 2005-2023, current release), which is feasible_with_conditions for the same need. Equivalence not verified because the landing page had no metadata.",
+          "severity": "minor"
+        },
+        {
+          "code": "LIC-UNKNOWN",
+          "evidence": "inspect_dataset_link licence fields null; copyright page returned HTTP 404.",
+          "severity": "blocker"
+        },
+        {
+          "code": "DQ-UNDOCUMENTED-SCHEMA",
+          "evidence": "Landing page has no metadata, no dimensions, no data links; content, period, geography and grain unverified.",
+          "severity": "major"
+        },
+        {
+          "code": "ACC-MANUAL",
+          "evidence": "access.method manual_export; no data file or API located.",
+          "severity": "minor"
+        }
+      ],
+      "conditions": [],
+      "rationale": "Unverifiable content with unknown licence and no data link. It duplicates the EEA item, which supersedes it for the same N6 need (calibration rule 9), so not_feasible.",
+      "who_can_resolve": []
+    },
+    {
+      "source_id": "link.openaire_result_ceaf34",
+      "verdict": "not_feasible",
+      "red_flags": [
+        {
+          "code": "ACC-UNREACHABLE",
+          "evidence": "inspect_dataset_link on explore.openaire.eu returned DOMAIN_NOT_ALLOWLISTED. Host must be allowlisted and approved; do not retry.",
+          "severity": "blocker"
+        },
+        {
+          "code": "LIC-UNKNOWN",
+          "evidence": "Licence not established; host refused before any licence statement could be read.",
+          "severity": "blocker"
+        },
+        {
+          "code": "INT-DUPLICATE-SOURCE",
+          "evidence": "Candidate description (hourly, five metal-oxide sensors, co-located certified analyzer, Italian city, road level) closely matches the UCI air-quality dataset (link.uci_360). Possible copy, not verified; not checked outside the refused host.",
+          "severity": "minor"
+        },
+        {
+          "code": "DQ-UNDOCUMENTED-SCHEMA",
+          "evidence": "No schema, dates or fields readable.",
+          "severity": "major"
+        }
+      ],
+      "conditions": [],
+      "rationale": "Unreachable and unlicensed, with no schema or date coverage. The described content appears to overlap the UCI copy, which is itself only prototype-usable. Not feasible for N1 prototype. Any route to the Zenodo record would bypass the refusal and is not pursued.",
+      "who_can_resolve": []
+    }
+  ],
+  "overall_verdict": "feasible_with_conditions",
+  "overall_rationale": "Must needs N1, N2 and N3 are each served only with conditions. N1 production comes from the city station readings, which need an access grant and sentinel declaration. N1 prototype and N3 prototype come from the UCI dataset (prototype use only, licence conflict, -200 coding) and Open-Meteo (N3 both windows, licence and Legal sign-off for production). N2 traffic needs access, a counter-to-station mapping and adjustment for the 2024-03-18 counter change. No must need is unmet, so the overall verdict is feasible_with_conditions. Should need N4 is met with conditions via the clinic daily counts, with the holiday calendar as a covariate. Could need N5 is unmet because no permitted source exists (patient-level table excluded by policy). Could need N6 is partially met (prototype 2005 only, no production coverage).",
+  "need_coverage": [
+    {
+      "need_id": "N1",
+      "status": "met_with_conditions",
+      "best_sources": [
+        "internal.airq.station_readings",
+        "link.uci_360"
+      ],
+      "gap": "Station readings cover production only; the prototype needs the UCI dataset, which is restricted to prototype use with a licence conflict and sentinel coding to declare."
+    },
+    {
+      "need_id": "N2",
+      "status": "met_with_conditions",
+      "best_sources": [
+        "internal.traffic.hourly_counts"
+      ],
+      "gap": "Only source; needs access, a counter-to-station mapping (not documented), and adjustment for the 2024-03-18 direction change."
+    },
+    {
+      "need_id": "N3",
+      "status": "met_with_conditions",
+      "best_sources": [
+        "api.open_meteo_archive",
+        "link.uci_360"
+      ],
+      "gap": "Open-Meteo is modelled reanalysis at a point to be set by assumption; Legal sign-off for production; UCI is prototype-only and single-site."
+    },
+    {
+      "need_id": "N4",
+      "status": "met_with_conditions",
+      "best_sources": [
+        "internal.clinic.resp_visits_daily",
+        "api.nager_public_holidays"
+      ],
+      "gap": "Clinic access unapproved, respiratory definition and disclosure rule undocumented, purpose fit to confirm; holiday source is national only."
+    },
+    {
+      "need_id": "N5",
+      "status": "unmet",
+      "best_sources": [],
+      "gap": "No permitted patient-level source; clinic.patient_visits is excluded by clinic_data_policy."
+    },
+    {
+      "need_id": "N6",
+      "status": "partially_met",
+      "best_sources": [
+        "link.europa_6628e569_49a6_412f_a6a9_c_2069b8"
+      ],
+      "gap": "EEA series covers 2005-2023: about 24% of the prototype window and none of the production window; licence not established."
+    }
+  ]
+}

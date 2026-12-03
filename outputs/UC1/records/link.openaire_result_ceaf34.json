@@ -1,0 +1,83 @@
+{
+  "source_id": "link.openaire_result_ceaf34",
+  "kind": "dataset_link",
+  "title": "Dataset link (OpenAIRE record for Zenodo DOI 10.5281/zenodo.14793603) - not reached, host refused",
+  "summary": "Human-supplied link to an OpenAIRE explore record for the Zenodo DOI 10.5281/zenodo.14793603. According to the candidate's description, it holds hourly averaged readings from five metal-oxide chemical sensors in an air-quality multisensor device, co-located with a certified analyzer at road level in an Italian city. The link could not be inspected because its host is not on the allowlist, so no contents, schema, coverage dates or licence could be verified.",
+  "schema": {
+    "documented": "none",
+    "fields": [],
+    "notes": "No schema could be read: the host explore.openaire.eu was refused (DOMAIN_NOT_ALLOWLISTED), so no metadata or sample was obtained."
+  },
+  "temporal": {
+    "start": null,
+    "end": null,
+    "grain": "unknown",
+    "metadata_last_updated": null,
+    "open_ended": null,
+    "refresh_cadence": null
+  },
+  "spatial": {
+    "coverage": [
+      "IT"
+    ],
+    "code_system": null,
+    "notes": "Candidate description says an Italian city, road-level site. City and station not named; unverified."
+  },
+  "ownership": {
+    "owner": null,
+    "publisher": null,
+    "steward": null
+  },
+  "licence": {
+    "name": null,
+    "evidence": "Not established. The host was refused before any licence statement could be read.",
+    "agreement_status": null,
+    "attribution_text": null,
+    "commercial_use": "unknown",
+    "mixed_sources": null,
+    "url": null
+  },
+  "access": {
+    "method": "dataset_link (landing page via OpenAIRE explore)",
+    "auth_required": null,
+    "reachable": false,
+    "request_process": "Host explore.openaire.eu must be added to config/allowlist.json and approved before this link can be inspected. Do not retry this host.",
+    "approx_size_bytes": null,
+    "classification": null
+  },
+  "declared_metadata": {},
+  "documentation_excerpts": [],
+  "quality_notes": [
+    "Source unreachable: inspect_dataset_link on https://explore.openaire.eu/search/result?pid=10.5281%2Fzenodo.14793603 returned DOMAIN_NOT_ALLOWLISTED for host explore.openaire.eu. Host would need allowlist approval.",
+    "The fit claim (hourly, five metal-oxide sensors, certified analyzer at road level in an Italian city) comes only from the human-supplied candidate text and is unverified.",
+    "Candidate covers only N1 (pollutant concentrations, prototype window). The description does not mention traffic (N2), temperature/humidity (N3) or clinic data, so those needs are unsupported by this source as described.",
+    "Metal-oxide sensor readings are not the same as a certified analyzer's output; calibration and the reference-instrument series would need checking if the data is reached."
+  ],
+  "provenance": [
+    {
+      "claim": "The host explore.openaire.eu is not on the allowlist and the link was refused.",
+      "evidence": "inspect_dataset_link(url='https://explore.openaire.eu/search/result?pid=10.5281%2Fzenodo.14793603') -> DOMAIN_NOT_ALLOWLISTED"
+    },
+    {
+      "claim": "The source is described as hourly averaged metal-oxide sensor readings with a co-located certified analyzer in an Italian city.",
+      "evidence": "Candidate record link.openaire_result_ceaf34, field why_relevant (human input, found_via)"
+    },
+    {
+      "claim": "The candidate is linked to need N1 only and to the prototype window.",
+      "evidence": "Candidate record link.openaire_result_ceaf34, fields need_ids and target_windows"
+    },
+    {
+      "claim": "The prototype window is 2004-03-10 to 2005-04-04 and needs N1, N3 are prototype-window needs; N2 is production-only.",
+      "evidence": "Use case spec UC1, windows[0] and needs[]"
+    }
+  ],
+  "unknowns": [
+    "Dataset title, creators, publisher and version (landing page not reachable).",
+    "Actual data period, grain, and whether readings are truly hourly.",
+    "Licence and reuse terms; no statement was read.",
+    "Whether the file contains pollutant reference values, temperature or humidity columns (N3).",
+    "Station location, city name and traffic measurements (N2).",
+    "Whether the Zenodo file is downloadable and its size or format.",
+    "Whether the DOI resolves to the same record outside the refused host; this was not checked, because that would be a route to the same data around the refusal."
+  ]
+}

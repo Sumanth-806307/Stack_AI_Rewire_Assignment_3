@@ -1,0 +1,110 @@
+{
+  "source_id": "link.data_open_air_chicago_hour_aggre_d4970b",
+  "kind": "dataset_link",
+  "title": "City of Chicago - Open Air Chicago Hour Aggregations (data.gov landing page)",
+  "summary": "Hourly (UTC hour-mean) PM2.5 and NO2 readings from Open Air Chicago sensors deployed across the City of Chicago, US, with NowCast and 24-hour rolling-mean aggregations; six sensors also record black carbon and weather. The catalog landing page is reachable, but the data files are on data.cityofchicago.org, which is not on the allowlist, so no data could be sampled. Geography is Chicago (US), not Italy, and traffic and clinic data are not described.",
+  "canonical_ref": "catalog.data.gov/dataset/open-air-chicago-hour-aggregations",
+  "schema": {
+    "documented": "free_text_only",
+    "field_count": null,
+    "fields": [],
+    "notes": "Field list not read: columns.json on data.cityofchicago.org is on a host that is not allowlisted. Only the prose description on the landing page was read."
+  },
+  "temporal": {
+    "start": null,
+    "end": null,
+    "grain": "hourly",
+    "metadata_last_updated": "2026-11-30",
+    "open_ended": null,
+    "refresh_cadence": null
+  },
+  "spatial": {
+    "coverage": [
+      "US"
+    ],
+    "code_system": "free-text / sensor locations within City of Chicago (no ISO code)",
+    "notes": "Chicago, Illinois, US. Not a geographic match for the Valdena (Italy) use case. jsonld spatialCoverage is null."
+  },
+  "ownership": {
+    "owner": "City of Chicago (data.cityofchicago.org)",
+    "publisher": "data.cityofchicago.org (per jsonld publisher); harvested to catalog.data.gov",
+    "steward": null
+  },
+  "licence": {
+    "name": null,
+    "evidence": "jsonld license: null; inspect_dataset_link licence_name null, found_in null; data.gov footer text only.",
+    "commercial_use": "unknown",
+    "url": null,
+    "attribution_text": null,
+    "agreement_status": null,
+    "mixed_sources": null
+  },
+  "access": {
+    "method": "file_download (CSV/JSON/GeoJSON on data.cityofchicago.org)",
+    "auth_required": null,
+    "reachable": false,
+    "approx_size_bytes": null,
+    "classification": null,
+    "request_process": "Host data.cityofchicago.org is not on config/allowlist.json (DOMAIN_NOT_ALLOWLISTED on sample_data_file). Allowlisting of this host would be needed to read the data. Landing page on catalog.data.gov returned HTTP 200."
+  },
+  "declared_metadata": {
+    "has_missing_values": null,
+    "contains_pii": null,
+    "isAccessibleForFree": null,
+    "license": null,
+    "temporalCoverage": null,
+    "spatialCoverage": null,
+    "datePublished": "2026-01-26",
+    "dateModified": "2026-11-30"
+  },
+  "documentation_excerpts": [
+    "Sensors deployed throughout the City by Open Air Chicago measuring fine particulate matter 2.5 (PM2.5) and nitrogen dioxide (NO2). All sensors collect data on PM2.5 and NO2. Six sensors also collect data on black carbon (BC) and current weather conditions.",
+    "1-hour mean measurements are calculated by averaging all individual measurements collected during a specific UTC hour.",
+    "Catalog Last Checked: December 02, 2026 at 07:39 PM | Dataset Last Updated: November 30, 2026"
+  ],
+  "quality_notes": [
+    "Geography mismatch: source covers Chicago, US; use case needs Italy (IT). Does not meet N1 for the prototype on geography grounds.",
+    "Date anomaly: dateModified / Dataset Last Updated 2026-11-30 and Catalog Last Checked 2026-12-02 are AFTER the use case as_of date 2026-10-15. Treat this metadata as unreliable.",
+    "Temporal coverage not declared (temporalCoverage null); could not be checked against the prototype window 2004-03-10 to 2005-04-04. Not assumed.",
+    "Only N1 (PM2.5/NO2 hourly) is addressed by the description. N2 traffic is not described; N3 weather exists only at six sensors; N4-N6 not described.",
+    "No data sampled: sample_data_file to data.cityofchicago.org refused with DOMAIN_NOT_ALLOWLISTED. No schema, sentinel or missing-value checks available.",
+    "Licence unknown: jsonld licence null and no licence text found. Do not assume City of Chicago open-data terms."
+  ],
+  "provenance": [
+    {
+      "claim": "Landing page resolves (HTTP 200) and describes hourly PM2.5/NO2 sensor data, with 6 sensors also recording BC and weather.",
+      "evidence": "inspect_dataset_link https://catalog.data.gov/dataset/open-air-chicago-hour-aggregations"
+    },
+    {
+      "claim": "Distribution files (JSON, XML, CSV, KML, KMZ, GeoJSON) are hosted on data.cityofchicago.org.",
+      "evidence": "inspect_dataset_link jsonld_datasets[0].distribution and data_links"
+    },
+    {
+      "claim": "Data host data.cityofchicago.org is not allowlisted; sampling refused.",
+      "evidence": "sample_data_file https://data.cityofchicago.org/api/v3/views/di9s-96ws/export.csv?accessType=DOWNLOAD -> DOMAIN_NOT_ALLOWLISTED"
+    },
+    {
+      "claim": "Licence field is null; no licence name found.",
+      "evidence": "inspect_dataset_link licence {licence_name: null, found_in: null}; jsonld license: null"
+    },
+    {
+      "claim": "datePublished 2026-01-26, dateModified 2026-11-30; temporalCoverage and spatialCoverage null.",
+      "evidence": "inspect_dataset_link jsonld_datasets[0]"
+    },
+    {
+      "claim": "Use case geography is IT and prototype window is 2004-03-10 to 2005-04-04.",
+      "evidence": "use_case_spec UC1 geography.primary and windows"
+    }
+  ],
+  "unknowns": [
+    "Actual data start and end dates (no temporal coverage declared; file not readable).",
+    "Whether any data exists for the 2004-2005 prototype window.",
+    "Licence and terms of use; whether commercial use is permitted.",
+    "Column schema, units, missing-value conventions, sensor location fields.",
+    "Whether the dataset was updated after the as_of date of 2026-10-15 (metadata dates post-date it).",
+    "Who decides on allowlisting data.cityofchicago.org; the sources read do not name an approver.",
+    "Presence of traffic, wider temperature/humidity, or clinic data (N2-N5): not described."
+  ],
+  "location": "Chicago, Illinois, US (sensor network)",
+  "status": "active"
+}

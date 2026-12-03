@@ -1,0 +1,23 @@
+{
+  "use_case": "UC2",
+  "model": "claude-haiku-5-5",
+  "stages": {
+    "profile": 51.7,
+    "assess": 40.6,
+    "memo": 33.2
+  },
+  "totals": {
+    "llm_calls": 20,
+    "input_tokens": 205337,
+    "output_tokens": 38200,
+    "cache_read_input_tokens": 0,
+    "tool_calls": 22,
+    "tool_errors": 0,
+    "http_requests": 5,
+    "http_refused": 0
+  },
+  "warnings": [
+    "no dataset links supplied; external datasets were not assessed (README section 4)"
+  ],
+  "finished_at": "2026-11-28T13:15:31Z"
+}

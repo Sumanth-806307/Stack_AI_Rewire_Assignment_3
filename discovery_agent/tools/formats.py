@@ -56,8 +56,81 @@ def datapackage_summary(package: dict, field_filter: list[str] | None = None) ->
 # Hint: dimension categories look like
 #   dataset["dimension"]["geo"]["category"] = {"index": {"UK": 0, "FR": 1}, "label": {"UK": "United Kingdom", ...}}
 #   "index" can also be a list of codes.
+def _category_codes(dim: dict) -> list[str]:
+    """Codes of one dimension in index order. "index" is a dict {code: position} or a list of codes."""
+    index = (dim.get("category") or {}).get("index") or []
+    if isinstance(index, dict):
+        return [code for code, _ in sorted(index.items(), key=lambda kv: kv[1])]
+    return list(index)
+
+
+def _non_null_count(values) -> int:
+    """Count non-null entries of a JSON-stat "value" or "status" field, which is a dict (sparse) or a list."""
+    items = values.values() if isinstance(values, dict) else (values or [])
+    return sum(1 for v in items if v is not None)
+
+
+# Eurostat uses UK (ISO GB) and EL (ISO GR); XK is not an ISO 3166-1 code. Aggregates such as EU27_2020 contain digits.
+_NON_ISO_GEO = {"UK", "EL", "XK"}
+
+
+def _is_iso_alpha2(code: str) -> bool:
+    return len(code) == 2 and code.isalpha() and code.isupper() and code not in _NON_ISO_GEO
+
+
 def jsonstat_summary(dataset: dict) -> dict:
-    raise NotImplementedTool("jsonstat_summary is a learner TODO (G3). See discovery_agent/tools/formats.py.")
+    ids = list(dataset.get("id") or [])
+    sizes = list(dataset.get("size") or [])
+    dims = dataset.get("dimension") or {}
+
+    dimensions, codes_by_id = [], {}
+    for pos, dim_id in enumerate(ids):
+        dim = dims.get(dim_id) or {}
+        codes = _category_codes(dim)
+        codes_by_id[dim_id] = codes
+        labels = (dim.get("category") or {}).get("label") or {}
+        dimensions.append({
+            "id": dim_id,
+            "size": sizes[pos] if pos < len(sizes) else len(codes),
+            "labels": [f"{c}: {labels[c]}" if labels.get(c) else c for c in codes[:10]],
+        })
+
+    time_codes = sorted(codes_by_id.get("time", []))
+    time = {"first": time_codes[0], "last": time_codes[-1], "values": time_codes} if time_codes else None
+    geo_codes = codes_by_id.get("geo", [])
+
+    expected = 1
+    for s in sizes:
+        expected *= s
+    value_count = _non_null_count(dataset.get("value"))
+    missing = expected - value_count
+
+    status_counts: dict[str, int] = {}
+    status = dataset.get("status")
+    status_items = status.values() if isinstance(status, dict) else (status or [])
+    for s in status_items:
+        if s is not None:
+            status_counts[s] = status_counts.get(s, 0) + 1
+
+    warnings = []
+    if missing > 0:
+        warnings.append("MISSING_CELLS")
+    if any(not _is_iso_alpha2(c) for c in geo_codes):
+        warnings.append("NON_ISO_GEO_CODES")
+
+    return {
+        "label": dataset.get("label"),
+        "updated": dataset.get("updated"),
+        "source": dataset.get("source"),
+        "dimensions": dimensions,
+        "time": time,
+        "geo_codes": geo_codes,
+        "expected_cells": expected,
+        "value_count": value_count,
+        "missing_cells": missing,
+        "status_counts": status_counts,
+        "warnings": warnings,
+    }
 
 
 # ---------------------------------------------------------------------------

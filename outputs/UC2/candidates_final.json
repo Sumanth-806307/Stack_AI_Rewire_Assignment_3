@@ -1,0 +1,114 @@
+{
+  "candidates": [
+    {
+      "source_id": "internal.sales.daily_by_product",
+      "kind": "internal",
+      "title": "Daily sales by product (till system)",
+      "location": "azure://valdena-gelato/sales/daily_by_product",
+      "need_ids": [
+        "N1",
+        "N2"
+      ],
+      "target_windows": [
+        "history",
+        "recent"
+      ],
+      "why_relevant": "Only internal source of daily units_sold and revenue_eur per product_code. Catalog: grain daily, owner Retail Operations, steward Marco Bianchi, refresh daily, last_refreshed 2026-10-14, temporal_coverage start 2022-01-01, end null, ~310,000 rows, contains_pii false.",
+      "found_via": "search_internal_catalog: daily ice cream sales by product",
+      "suspected_issues": [
+        "Wiki till_migration_2024 (last_edited 2024-03-12): till replaced 2024-02-05 to 2024-03-10; no sales recorded; no rows in table for those days. Treat as missing, not zero, and the catalog coverage start does not show this gap.",
+        "Wiki product_codes_2024 (last_edited 2024-04-02): codes changed from 2024-04-01; codes ending in 'L' replaced; no mapping table exists. Old-code rows are not mapped.",
+        "Zero-sales days: wiki says missing rows for closed days are not distinguished from zero sales; not confirmed for other days.",
+        "Units_sold and revenue_eur: catalog does not state whether revenue is VAT-inclusive or net of waste/returns.",
+        "Classification confidential; access via warehouse SQL, request to Retail Operations."
+      ],
+      "canonical_ref": "sales.daily_by_product"
+    },
+    {
+      "source_id": "internal.sales.products",
+      "kind": "internal",
+      "title": "Product list (current codes)",
+      "location": "azure://valdena-gelato/sales/products",
+      "need_ids": [
+        "N2"
+      ],
+      "target_windows": [
+        "history"
+      ],
+      "why_relevant": "Product master with names and categories for current codes (~64 rows). Only partial help for N2: the wiki says old codes cannot be looked up here, so matching must be by product name.",
+      "found_via": "search_internal_catalog: product code mapping 2024 old new codes crosswalk",
+      "suspected_issues": [
+        "Lists only current codes (wiki product_codes_2024); pre-2024 codes absent.",
+        "Some product names not unique (wiki product_codes_2024), so name matching is unreliable.",
+        "Last refreshed 2025-03-31, refresh on change; may not reflect later changes."
+      ],
+      "canonical_ref": "sales.products"
+    },
+    {
+      "source_id": "internal.store.calendar",
+      "kind": "internal",
+      "title": "Shop calendar (opening days and local events)",
+      "location": "azure://valdena-gelato/store/calendar",
+      "need_ids": [
+        "N5"
+      ],
+      "target_windows": [
+        "history",
+        "recent"
+      ],
+      "why_relevant": "Only internal source of per-day is_open flag and event_name. Catalog: grain daily, owner Store Operations, steward Elena Russo, coverage from 2022-01-01, ~1,500 rows, refresh weekly, last_refreshed 2026-10-10, contains_pii false.",
+      "found_via": "search_internal_catalog: shop opening hours closures local events",
+      "suspected_issues": [
+        "No closure reason field (holiday, refurbishment, unplanned) so N5 acceptance criterion not met.",
+        "event_name is a single free-text field; no start/end dates or location.",
+        "No wiki backlinks; completeness of event history not verified.",
+        "Catalog does not say whether closed days appear as is_open=false rows."
+      ],
+      "canonical_ref": "store.calendar"
+    },
+    {
+      "source_id": "api.open_meteo_archive",
+      "kind": "public_api",
+      "title": "Open-Meteo Historical Weather API (reanalysis archive)",
+      "location": "https://archive-api.open-meteo.com/v1/archive",
+      "need_ids": [
+        "N3"
+      ],
+      "target_windows": [
+        "history",
+        "recent"
+      ],
+      "why_relevant": "Registered source for daily max temperature. Requires an Italian location; the register default is Lisbon (38.72, -9.14), which must be overridden with coordinates recorded in decisions.md.",
+      "found_via": "list_external_register",
+      "suspected_issues": [
+        "Register default_query is Lisbon coordinates and timezone UTC; must override coordinates and set timezone Europe/Rome.",
+        "Shop city not named in any source; assumption not yet recorded.",
+        "Reanalysis (gridded) values may differ from street-level or station observations.",
+        "Terms: register agreement_status not_required_open_data, approved for prototyping and production; terms_url https://open-meteo.com/en/licence (not read by scout)."
+      ],
+      "canonical_ref": "https://open-meteo.com/en/docs/historical-weather-api"
+    },
+    {
+      "source_id": "api.nager_public_holidays",
+      "kind": "public_api",
+      "title": "Nager.Date public holidays API",
+      "location": "https://date.nager.at/api/v3/PublicHolidays/{year}/{country}",
+      "need_ids": [
+        "N4"
+      ],
+      "target_windows": [
+        "history",
+        "recent"
+      ],
+      "why_relevant": "Registered source for national public holidays by year and country code (IT for Italy), covering 2023 to 2026 needed by both windows.",
+      "found_via": "list_external_register",
+      "suspected_issues": [
+        "Register says country-level only; regional patron days (e.g. Lombardy/Veneto) may not be listed.",
+        "Need to filter to Italy-level entries (global vs country-specific flags).",
+        "Terms: not_required_open_data, approved for prototyping and production; terms_url is GitHub repo (not read by scout)."
+      ],
+      "canonical_ref": "https://date.nager.at/Api"
+    }
+  ],
+  "links": []
+}

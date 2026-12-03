@@ -1,0 +1,126 @@
+{
+  "source_id": "api.open_meteo_archive",
+  "kind": "public_api",
+  "title": "Open-Meteo Historical Weather API (reanalysis)",
+  "summary": "Gridded modelled historical weather reanalysis served by the Open-Meteo archive endpoint. Queried by decimal latitude/longitude, it returns hourly variables such as temperature_2m and relative_humidity_2m (requested explicitly; not in the register default list). Probes confirmed hourly values for a point in northern Italy (about 45.45N, 9.17E, elevation 138 m) for 2004-03-10 to 2004-03-12 and 2025-12-30 to 2025-12-31, so both prototype and production windows are covered at the probed points. It is a model output, not station observations, and the client city's coordinates are not stated in any source read.",
+  "schema": {
+    "documented": "structured",
+    "field_count": 3,
+    "fields": [
+      {
+        "name": "time",
+        "description": "Hourly timestamp, ISO 8601 (YYYY-MM-DDTHH:MM), in the requested timezone",
+        "type": "datetime",
+        "unit": "iso8601",
+        "pii": false
+      },
+      {
+        "name": "temperature_2m",
+        "description": "Air temperature at 2 m",
+        "type": "float",
+        "unit": "°C",
+        "pii": false
+      },
+      {
+        "name": "relative_humidity_2m",
+        "description": "Relative humidity at 2 m",
+        "type": "float",
+        "unit": "%",
+        "pii": false
+      }
+    ],
+    "notes": "Request parameters: latitude, longitude (decimal degrees), start_date, end_date (YYYY-MM-DD), hourly variable list, timezone. Field list is from the probe response only; the full variable catalogue was not read from the docs."
+  },
+  "temporal": {
+    "start": "2004-03-10",
+    "end": "2025-12-31",
+    "grain": "hourly",
+    "metadata_last_updated": null,
+    "open_ended": null,
+    "refresh_cadence": "unknown"
+  },
+  "spatial": {
+    "coverage": [
+      "IT"
+    ],
+    "code_system": "decimal latitude/longitude (WGS84); no country or district codes returned",
+    "notes": "Coverage is any point the grid supports; probed only at one northern-Italian point (45.46, 9.19). The client's location (Valdena is fictional) has no coordinates in the sources read, so the point must be set as an assumption and recorded in decisions.md. Lisbon default coordinates in the register are not used."
+  },
+  "ownership": {
+    "owner": null,
+    "publisher": "Open-Meteo.com (per licence page; legal entity not stated in sources read)",
+    "steward": null
+  },
+  "licence": {
+    "name": "CC BY 4.0 (for Open-Meteo API data); upstream source licences vary",
+    "evidence": "probe_url https://open-meteo.com/en/licence (HTTP 200, last-modified header 2026-11-28): 'API data are offered under Attribution 4.0 International (CC BY 4.0)'. The same page lists upstream sources with differing terms: DWD, ECMWF, KNMI, MeteoSwiss, ItaliaMeteo-ARPAE CC-BY; UK Met Office CC-BY-SA; NOAA, Météo-France, JMA, CMC listed with no licence name shown; 'Weather reanalysis ... from Copernicus Climate Change Service C3S (Licence)'. Attribution required: link to Open-Meteo. Page also says the software is AGPLv3, which does not apply to data.",
+    "url": "https://open-meteo.com/en/licence",
+    "mixed_sources": true,
+    "agreement_status": "not_required_open_data (register api.open_meteo_archive; policy.open_data_links)",
+    "attribution_text": "Weather data by Open-Meteo.com (link required, per licence page)",
+    "commercial_use": "unknown"
+  },
+  "access": {
+    "method": "rest_api",
+    "auth_required": false,
+    "reachable": true,
+    "classification": "open data",
+    "approx_size_bytes": null,
+    "request_process": "Plain GET to https://archive-api.open-meteo.com/v1/archive; no key used in probes. Register approved purposes: prototyping, production. Policy: production use of an external dataset needs Legal sign-off (policy.open_data_links)."
+  },
+  "declared_metadata": {
+    "register_agreement_status": "not_required_open_data",
+    "approved_purposes": [
+      "prototyping",
+      "production"
+    ],
+    "default_timezone": "UTC",
+    "default_query_location": "Lisbon 38.72, -9.14 (register default, not client location)",
+    "default_hourly": "temperature_2m,shortwave_radiation"
+  },
+  "documentation_excerpts": [
+    "Register param_notes: 'latitude/longitude decimal degrees; start_date/end_date YYYY-MM-DD; hourly or daily variable lists. Keep probe ranges to a few days.'",
+    "Licence page: 'API data are offered under Attribution 4.0 International (CC BY 4.0)'",
+    "Licence page: 'Weather reanalysis, air quality forecasts and elevation data from Copernicus Climate Change Service C3S'"
+  ],
+  "quality_notes": [
+    "This is modelled reanalysis, not observed station data. It cannot replace the city's station readings for explaining poor-air days; treat it as meteorological context and record the difference in the method.",
+    "Probe returned timezone GMT with utc_offset_seconds 0, matching the requested timezone=UTC. Align timestamps with the air-quality ts_utc before joining.",
+    "Register default query (Lisbon coordinates, shortwave_radiation, 2014 dates) is not fit for use. Lisbon coordinates must be overridden, and relative_humidity_2m must be requested explicitly (it is not in the default list).",
+    "Candidate record said the terms were not read in the scout pass; this profile reads https://open-meteo.com/en/licence. Upstream licences differ by model source, and the underlying reanalysis model was not named in the sources read, so the licence for the reanalysis component cannot be fixed from these sources.",
+    "Coverage was probed only at the start of the prototype window and at the end of the production window, for 2-3 days each, at one point. Completeness of the full range was not checked."
+  ],
+  "provenance": [
+    {
+      "claim": "Endpoint https://archive-api.open-meteo.com/v1/archive is listed as not_required_open_data, with approved purposes prototyping and production; default query is Lisbon with timezone UTC",
+      "evidence": "list_external_register (api.open_meteo_archive)"
+    },
+    {
+      "claim": "The endpoint returns hourly temperature_2m and relative_humidity_2m for 2004-03-10 to 2004-03-12 and 2025-12-30 to 2025-12-31 at 45.46N, 9.19E (elevation 138 m, timezone GMT offset 0)",
+      "evidence": "call_public_api api.open_meteo_archive (two calls, start_date 2004-03-10 and 2025-12-30)"
+    },
+    {
+      "claim": "API data are CC BY 4.0; upstream sources have their own licences, and C3S reanalysis is listed with a licence link",
+      "evidence": "probe_url https://open-meteo.com/en/licence (status 200)"
+    },
+    {
+      "claim": "Candidate notes flag the Lisbon default location, the missing humidity variable and the modelled nature of the output",
+      "evidence": "internal candidate record for api.open_meteo_archive (suspected_issues)"
+    },
+    {
+      "claim": "Docs URL for the historical API is https://open-meteo.com/en/docs/historical-weather-api",
+      "evidence": "list_external_register docs_url"
+    }
+  ],
+  "unknowns": [
+    "Client location coordinates: Valdena has no coordinates in the sources read; the probe used Milan-area coordinates only to test the endpoint, not as the client location",
+    "Name of the underlying reanalysis model and its own licence terms",
+    "Commercial-use permission: the licence page does not settle it for this use; Legal sign-off is needed for production (policy.open_data_links)",
+    "Full coverage for every date between 2004-03-10 and 2025-12-31 was not checked; only the probed days were tested",
+    "Refresh cadence and update lag of the archive are not stated in the sources read",
+    "Legal entity behind Open-Meteo and the owner/steward of the service are not stated in the sources read",
+    "Rate limits, fair-use or API key rules for production volume were not read",
+    "Full variable catalogue (docs page not read)",
+    "Whether the requested UTC series can be aligned to the air-quality ts_utc without gaps (not tested)"
+  ]
+}

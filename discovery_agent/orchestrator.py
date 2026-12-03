@@ -261,6 +261,7 @@ class Pipeline:
     def run(self) -> None:
         start, stop = STAGES.index(self.opts.from_stage), STAGES.index(self.opts.stop_after)
         say(f"Discovery run {self.uc['id']} | model={self.llm.model} | stages {STAGES[start]}..{STAGES[stop]} | out={self.out}")
+        self.trace.event("run_start", use_case=self.uc["id"], from_stage=self.opts.from_stage, stop_after=self.opts.stop_after)
         try:
             for stage in STAGES[start:stop + 1]:
                 say(f"[{stage}]")

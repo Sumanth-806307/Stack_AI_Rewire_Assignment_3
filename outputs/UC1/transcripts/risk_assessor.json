@@ -1,0 +1,900 @@
+{
+ "agent": "risk_assessor",
+ "system": "# Operating rules (all discovery agents)\n\nYou are one agent in a data-discovery system. The goal is to locate, catalog and assess the feasibility of data sources for a business problem **before any pipeline is built**.\n\n- **Metadata first, then a small sample, never the whole dataset.** Work from catalog entries, wiki pages, API metadata, landing pages, descriptors and terms pages. You may read a capped sample of a data file with `sample_data_file` to check structure and quality, but never try to download a whole dataset. Do not copy personal data (names, emails, addresses, ids) into your output.\n- **Provenance.** Every claim you make about a source must be traceable to a tool call (tool name and argument), a URL, a catalog field or a wiki page id.\n- **Unknown stays unknown.** If no source states a licence, owner, refresh cadence, consent or coverage date, record null or \"unknown\" and say so. Never infer one from what is typical.\n- **Guardrails are findings.** A refused host (DOMAIN_NOT_ALLOWLISTED), a timeout, a 401/403, an expired agreement or a restricted table is evidence to record. Do not look for another route to the same data.\n- **Documentation beats catalog metadata when it is more specific or more recent.** When they disagree, record both, with dates.\n- **Be economical.** Use the fewest tool calls that answer the question, and run independent calls in parallel. Stop when you have enough evidence, and finish by calling your submit tool.\n\n\n# Role: Risk Assessor\n\nYou receive the use-case spec, every catalog record, and the red flags raised by deterministic rules. You decide a **verdict per source**, add the **judgement red flags** that rules cannot detect, and assess **need coverage**.\n\n## Red flags\n- Use only codes from the red-flag list in your task. Every flag needs evidence: a quote or field from the record, with where it came from.\n- **Keep every rule flag**, or move it to `dismissed_rule_flags` with a specific reason (for example, the rule read an open-ended date as stale). Never drop one silently.\n- Judgement flags to look for: catalog vs wiki conflicts, consent or lawful-basis gaps, purpose limitation, sentinel values and DST artefacts described in the documentation, synthetic columns, semantic encodings (prefixes, negative quantities, non-product lines), free-text-only schemas, join-key code-system mismatches or re-keyed ids, no join key at all, superseded or duplicate sources, single-site or self-selected samples, geography mismatches, and \"last updated\" dates that are not data dates.\n- Look across sources: if two candidates are the same data (an archived internal copy and a public copy, or a dataset and its superset), flag the weaker one INT-DUPLICATE-SOURCE and say which source supersedes it.\n\n## Verdicts\n- `feasible`: usable for its target needs and windows now; at most minor flags (for example attribution).\n- `feasible_with_conditions`: usable once named, achievable conditions are met (access ticket, consent filter, unit conversion, de-duplication, attribution, a staged download). List each condition and who can resolve it.\n- `not_feasible`: cannot serve its target needs and windows: a blocker no one can resolve within the project (no overlap with the windows, an unrestorable store, no active agreement, a grain far too coarse for the need it was proposed for), or superseded by a better candidate.\n\n## Verdict calibration\nApply these rules to the flags a source carries. Severity is from config/red_flags.json. A need's\npriority (must, should, could) is its role: must needs are core, should and could needs are context.\n\n1. A blocker flag on a source that serves a must need rules out `feasible`. If a named person can resolve it (Legal reads the terms, an agreement is signed, a ticket is raised), the verdict is `feasible_with_conditions` and the condition names that person. If nobody can resolve it, the verdict is `not_feasible`.\n2. LIC-NONCOMMERCIAL alone blocks production use. If the source serves only prototype or benchmark windows, the verdict is `feasible_with_conditions` with the condition \"prototype use only\". Otherwise `not_feasible`.\n3. COV-OUT-OF-WINDOW on every target window of a source makes that source `not_feasible` for those needs. Do not carry it over to another window it was not proposed for; record a new candidate instead.\n4. COV-PARTIAL-WINDOW alone gives `feasible_with_conditions`, with the uncovered part named as a condition. If the uncovered part is a must need and no other candidate fills it, the need is `partially_met` and the overall verdict follows Need coverage.\n5. FRS-STALE alone does not change the verdict of a public benchmark or context source. For a source that serves a production window, it is a condition: name a refresh source. Never let staleness alone make a source `not_feasible`.\n6. One major flag alone gives at most `feasible_with_conditions`. Two or more major flags on a source that serves a must need give `not_feasible` unless each one has a named condition that resolves it.\n7. Minor flags alone (ACC-MANUAL, LIC-ATTRIBUTION, DQ-DST-ARTEFACTS, DQ-SYNTHETIC-COLUMNS, OPS-LARGE-PAYLOAD, FRS-METADATA-DATE-MISLEADING) keep `feasible`. List them as conditions, such as the attribution text or a staged download.\n8. A source that serves only should or could needs cannot make the overall verdict `not_feasible`. Its failures mark those needs `unmet` or `partially_met` and nothing more.\n9. INT-DUPLICATE-SOURCE is `not_feasible` only when the superseding candidate is itself `feasible` or `feasible_with_conditions` for the same needs. Otherwise keep the source and name the duplicate in the rationale.\n10. DQ-SENTINEL-VALUES or DQ-METADATA-CONTRADICTION never gives `feasible`. The condition is to declare the sentinel coding (for example -200 to null) before use. Without a documented coding, the verdict is `not_feasible` for the affected needs.\n\n\n## Need coverage and overall verdict\nFor every need: `met`, `met_with_conditions`, `partially_met` or `unmet`, the best sources, and the gap in one sentence. The overall verdict is `not_feasible` if any **must** need is unmet, `feasible_with_conditions` if every must need is met only with conditions, and `feasible` otherwise. Explain it in `overall_rationale`, naming the must needs that drive it.\n",
+ "messages": [
+  {
+   "role": "user",
+   "content": "<use_case_spec>\n{\n \"id\": \"UC1\",\n \"title\": \"Air quality and traffic: can we explain poor-air days and warn clinic patients in time?\",\n \"client\": \"Valdena Civic Health Office (fictional, northern Italy)\",\n \"as_of\": \"2026-10-15\",\n \"geography\": {\n  \"primary\": [\n   \"IT\"\n  ],\n  \"secondary\": []\n },\n \"windows\": [\n  {\n   \"id\": \"prototype\",\n   \"start\": \"2004-03-10\",\n   \"end\": \"2005-04-04\",\n   \"purpose\": \"Build the method on public hourly air-quality readings while the city's own station data is requested.\"\n  },\n  {\n   \"id\": \"production\",\n   \"start\": \"2024-01-01\",\n   \"end\": \"2025-12-31\",\n   \"purpose\": \"Two years of the city's own station, traffic and clinic data for the live warning model.\"\n  }\n ],\n \"needs\": [\n  {\n   \"id\": \"N1\",\n   \"name\": \"Hourly air-pollutant concentrations (for example NO2 or PM2.5)\",\n   \"priority\": \"must\",\n   \"min_grain\": \"hourly\",\n   \"windows\": [\n    \"prototype\",\n    \"production\"\n   ]\n  },\n  {\n   \"id\": \"N2\",\n   \"name\": \"Hourly vehicle traffic near the monitoring stations\",\n   \"priority\": \"must\",\n   \"min_grain\": \"hourly\",\n   \"windows\": [\n    \"production\"\n   ]\n  },\n  {\n   \"id\": \"N3\",\n   \"name\": \"Hourly temperature and humidity\",\n   \"priority\": \"must\",\n   \"min_grain\": \"hourly\",\n   \"windows\": [\n    \"prototype\",\n    \"production\"\n   ]\n  },\n  {\n   \"id\": \"N4\",\n   \"name\": \"Daily respiratory clinic visits, as counts by district\",\n   \"priority\": \"should\",\n   \"min_grain\": \"daily\",\n   \"windows\": [\n    \"production\"\n   ]\n  },\n  {\n   \"id\": \"N5\",\n   \"name\": \"Patient-level clinic visit records\",\n   \"priority\": \"could\",\n   \"min_grain\": \"event\",\n   \"windows\": [\n    \"production\"\n   ]\n  },\n  {\n   \"id\": \"N6\",\n   \"name\": \"National yearly context: deaths linked to PM2.5\",\n   \"priority\": \"could\",\n   \"min_grain\": \"annual\",\n   \"windows\": [\n    \"prototype\",\n    \"production\"\n   ]\n  }\n ]\n}\n</use_case_spec>\n\n<red_flag_codes>\n{\n \"ACC-RESTRICTED\": {\n  \"severity\": \"major\",\n  \"detected_by\": \"rule\",\n  \"meaning\": \"Access needs an approval, ticket, credential or contract before use.\"\n },\n \"ACC-MANUAL\": {\n  \"severity\": \"minor\",\n  \"detected_by\": \"rule\",\n  \"meaning\": \"Only available as a manual export (spreadsheet, SharePoint, email); no programmatic access.\"\n },\n \"ACC-UNREACHABLE\": {\n  \"severity\": \"blocker\",\n  \"detected_by\": \"either\",\n  \"meaning\": \"Probe failed, timed out, the host is not allowlisted, or the store cannot be restored.\"\n },\n \"LIC-UNKNOWN\": {\n  \"severity\": \"blocker\",\n  \"detected_by\": \"rule\",\n  \"meaning\": \"No licence or terms could be found for an external source.\"\n },\n \"LIC-ATTRIBUTION\": {\n  \"severity\": \"minor\",\n  \"detected_by\": \"rule\",\n  \"meaning\": \"Licence allows use with attribution (e.g. CC BY 4.0). Record the attribution text.\"\n },\n \"LIC-NONCOMMERCIAL\": {\n  \"severity\": \"blocker\",\n  \"detected_by\": \"rule\",\n  \"meaning\": \"Licence forbids commercial use.\"\n },\n \"LIC-MIXED\": {\n  \"severity\": \"major\",\n  \"detected_by\": \"either\",\n  \"meaning\": \"Different fields or files come from different upstream providers with different terms.\"\n },\n \"LIC-AGREEMENT-NOT-ACTIVE\": {\n  \"severity\": \"blocker\",\n  \"detected_by\": \"rule\",\n  \"meaning\": \"A commercial data agreement is pending, expired or missing.\"\n },\n \"FRS-STALE\": {\n  \"severity\": \"major\",\n  \"detected_by\": \"rule\",\n  \"meaning\": \"Data ends more than N years before the as-of date (N in config/settings.json).\"\n },\n \"FRS-METADATA-DATE-MISLEADING\": {\n  \"severity\": \"minor\",\n  \"detected_by\": \"judgement\",\n  \"meaning\": \"A 'last updated' date describes the metadata page, not the data period.\"\n },\n \"COV-OUT-OF-WINDOW\": {\n  \"severity\": \"blocker\",\n  \"detected_by\": \"rule\",\n  \"meaning\": \"No overlap with any of the windows the source was proposed for.\"\n },\n \"COV-PARTIAL-WINDOW\": {\n  \"severity\": \"major\",\n  \"detected_by\": \"rule\",\n  \"meaning\": \"Covers some but not all of the windows the source was proposed for.\"\n },\n \"COV-GRAIN-MISMATCH\": {\n  \"severity\": \"major\",\n  \"detected_by\": \"rule\",\n  \"meaning\": \"Coarser time grain than the need requires.\"\n },\n \"COV-GEO-MISMATCH\": {\n  \"severity\": \"major\",\n  \"detected_by\": \"judgement\",\n  \"meaning\": \"Covers a different geography or population from the one the use case needs.\"\n },\n \"DQ-METADATA-CONTRADICTION\": {\n  \"severity\": \"major\",\n  \"detected_by\": \"rule\",\n  \"meaning\": \"Structured metadata contradicts the source's own documentation (e.g. 'no missing values' but the notes describe missing values).\"\n },\n \"DQ-SENTINEL-VALUES\": {\n  \"severity\": \"major\",\n  \"detected_by\": \"judgement\",\n  \"meaning\": \"Missing or absent data is encoded as a real-looking value (0, -200, '?').\"\n },\n \"DQ-DST-ARTEFACTS\": {\n  \"severity\": \"minor\",\n  \"detected_by\": \"judgement\",\n  \"meaning\": \"Daylight-saving transitions create zeroed or doubled intervals.\"\n },\n \"DQ-SYNTHETIC-COLUMNS\": {\n  \"severity\": \"minor\",\n  \"detected_by\": \"judgement\",\n  \"meaning\": \"Columns that are random, synthetic or added for testing, not measurements.\"\n },\n \"DQ-SEMANTIC-ENCODING\": {\n  \"severity\": \"major\",\n  \"detected_by\": \"judgement\",\n  \"meaning\": \"Meaning is hidden in codes (e.g. 'C' prefix = cancellation, negative quantities, non-product lines).\"\n },\n \"DQ-UNDOCUMENTED-SCHEMA\": {\n  \"severity\": \"major\",\n  \"detected_by\": \"judgement\",\n  \"meaning\": \"No usable structured schema; columns, units or descriptions are missing or only in free text.\"\n },\n \"GOV-PII\": {\n  \"severity\": \"major\",\n  \"detected_by\": \"rule\",\n  \"meaning\": \"Contains personal data, or data that reveals behaviour of identifiable people.\"\n },\n \"GOV-CONSENT-GAP\": {\n  \"severity\": \"blocker\",\n  \"detected_by\": \"judgement\",\n  \"meaning\": \"The consent needed for this purpose is missing for part or all of the population.\"\n },\n \"GOV-PURPOSE-LIMITATION\": {\n  \"severity\": \"major\",\n  \"detected_by\": \"judgement\",\n  \"meaning\": \"Policy limits which purposes the data may be used for.\"\n },\n \"GOV-OWNER-UNKNOWN\": {\n  \"severity\": \"major\",\n  \"detected_by\": \"rule\",\n  \"meaning\": \"No accountable owner or steward is recorded.\"\n },\n \"GOV-DEPRECATED\": {\n  \"severity\": \"major\",\n  \"detected_by\": \"rule\",\n  \"meaning\": \"Deprecated, archived, frozen or scheduled for retirement.\"\n },\n \"GOV-CATALOG-WIKI-CONFLICT\": {\n  \"severity\": \"major\",\n  \"detected_by\": \"judgement\",\n  \"meaning\": \"The catalog entry and internal documentation disagree (dates, status, units, owner).\"\n },\n \"INT-JOIN-KEY-MISMATCH\": {\n  \"severity\": \"major\",\n  \"detected_by\": \"judgement\",\n  \"meaning\": \"Join keys use different code systems or were re-keyed (e.g. 'EIRE' vs 'IE', 'UK' vs 'GB').\"\n },\n \"INT-NO-JOIN-KEY\": {\n  \"severity\": \"major\",\n  \"detected_by\": \"judgement\",\n  \"meaning\": \"No key links this source to the entities in the use case.\"\n },\n \"INT-DUPLICATE-SOURCE\": {\n  \"severity\": \"minor\",\n  \"detected_by\": \"judgement\",\n  \"meaning\": \"Superseded by, or a subset or copy of, another candidate.\"\n },\n \"INT-REPRESENTATIVENESS\": {\n  \"severity\": \"major\",\n  \"detected_by\": \"judgement\",\n  \"meaning\": \"Too few entities, or a self-selected or single-site sample, to generalise.\"\n },\n \"OPS-LARGE-PAYLOAD\": {\n  \"severity\": \"minor\",\n  \"detected_by\": \"rule\",\n  \"meaning\": \"Files larger than the configured threshold; plan a staged download, never fetch them during discovery.\"\n }\n}\n</red_flag_codes>\n\n<sources>\n[\n {\n  \"candidate\": {\n   \"need_ids\": [\n    \"N4\"\n   ],\n   \"target_windows\": [\n    \"production\"\n   ],\n   \"why_relevant\": \"Register source for national public holidays, which the search plan flags as a weekend/holiday covariate for the N4 clinic counts. It covers national holidays only, so local holidays are not covered.\"\n  },\n  \"record\": {\n   \"source_id\": \"api.nager_public_holidays\",\n   \"kind\": \"public_api\",\n   \"title\": \"Nager.Date public holidays API (national public holidays, Italy)\",\n   \"summary\": \"Open REST API returning public-holiday records by year and ISO 3166-1 alpha-2 country code (endpoint /api/v3/PublicHolidays/{year}/{country}). One record per holiday date with name, local name, fixed/global flags and county list. Only national-level holidays are relevant here; the candidate's purpose is a calendar covariate for the N4 daily respiratory clinic counts, not an own-right need. Coverage of the production window (2024-01-01 to 2025-12-31) is only partly confirmed: a 2025 IT probe succeeded, 2024 was not probed.\",\n   \"schema\": {\n    \"documented\": \"structured\",\n    \"field_count\": 9,\n    \"fields\": [\n     {\n      \"name\": \"date\",\n      \"type\": \"date\",\n      \"description\": \"Holiday date, YYYY-MM-DD\",\n      \"unit\": null,\n      \"pii\": false\n     },\n     {\n      \"name\": \"localName\",\n      \"type\": \"string\",\n      \"description\": \"Holiday name in local language\",\n      \"unit\": null,\n      \"pii\": false\n     },\n     {\n      \"name\": \"name\",\n      \"type\": \"string\",\n      \"description\": \"English holiday name\",\n      \"unit\": null,\n      \"pii\": false\n     },\n     {\n      \"name\": \"countryCode\",\n      \"type\": \"string\",\n      \"description\": \"ISO 3166-1 alpha-2 country code\",\n      \"unit\": null,\n      \"pii\": false\n     },\n     {\n      \"name\": \"fixed\",\n      \"type\": \"boolean\",\n      \"description\": \"Whether the date is fixed each year\",\n      \"unit\": null,\n      \"pii\": false\n     },\n     {\n      \"name\": \"global\",\n      \"type\": \"boolean\",\n      \"description\": \"Whether the holiday applies nationwide\",\n      \"unit\": null,\n      \"pii\": false\n     },\n     {\n      \"name\": \"counties\",\n      \"type\": \"array|null\",\n      \"description\": \"Sub-national county codes where the holiday applies; null in the probe\",\n      \"unit\": null,\n      \"pii\": false\n     },\n     {\n      \"name\": \"launchYear\",\n      \"type\": \"integer|null\",\n      \"description\": \"Year the holiday was introduced, null in the probe\",\n      \"unit\": null,\n      \"pii\": false\n     },\n     {\n      \"name\": \"types\",\n      \"type\": \"array\",\n      \"description\": \"Holiday type labels, e.g. Public\",\n      \"unit\": null,\n      \"pii\": false\n     }\n    ]\n   },\n   \"temporal\": {\n    \"start\": null,\n    \"end\": null,\n    \"grain\": \"daily\",\n    \"metadata_last_updated\": null,\n    \"open_ended\": null,\n    \"refresh_cadence\": \"unknown\"\n   },\n   \"spatial\": {\n    \"coverage\": [\n     \"IT\"\n    ],\n    \"code_system\": \"ISO3166-1 alpha-2 country code (path parameter)\",\n    \"notes\": \"National holidays only. Probe for IT 2025 returned 13 records with global=true and counties=null; no district or municipal holidays are covered. The 2025 probe result is consistent with national holiday coverage only.\"\n   },\n   \"ownership\": {\n    \"owner\": null,\n    \"publisher\": \"Nager.Date project (GitHub organisation 'nager'); operator of date.nager.at not named in the register entry\",\n    \"steward\": null\n   },\n   \"licence\": {\n    \"name\": null,\n    \"evidence\": \"No licence statement for the API data was found. The register lists terms_url https://github.com/nager/Nager.Date; the GitHub repo page read via probe_url (https://github.com/nager/Nager.Date) states 'MIT license' with a LICENSE file. That licence attaches to the software repository, not expressly to the holiday data served by nagerholidays.com. The register notes 'agreement_status: not_required_open_data' and approved_purposes ['prototyping','production'], but policy.open_data_links says production use of any external dataset needs Legal sign-off.\",\n    \"url\": \"https://github.com/nager/Nager.Date\",\n    \"commercial_use\": \"unknown\",\n    \"agreement_status\": \"not_required_open_data\",\n    \"attribution_text\": null,\n    \"mixed_sources\": null\n   },\n   \"access\": {\n    \"method\": \"rest_api\",\n    \"auth_required\": false,\n    \"reachable\": true,\n    \"approx_size_bytes\": 2307,\n    \"request_process\": \"Open GET request; no key in the register entry. Production use needs Legal sign-off under policy.open_data_links.\"\n   },\n   \"declared_metadata\": {\n    \"has_missing_values\": null,\n    \"contains_pii\": \"no (holiday calendar)\",\n    \"documentation_url\": \"https://date.nager.at/Api\"\n   },\n   \"documentation_excerpts\": [\n    \"country is ISO 3166-1 alpha-2 (PT, GB, FR, ...). (register param_notes, list_external_register)\",\n    \"Nager.Date: Easily access public holidays for 200+ countries via .NET, REST API, Docker, or NuGet for online and offline use. (github.com/nager/Nager.Date)\",\n    \"MIT license (github.com/nager/Nager.Date README/LICENSE)\",\n    \"Production use of any external dataset needs Legal sign-off. (policy.open_data_links notes)\"\n   ],\n   \"quality_notes\": [\n    \"Scope: national holidays only (global=true); no local, district or municipal holidays, so local patient-count effects around local feasts are not covered. Confirmed by the 2025 IT probe (counties=null for records shown).\",\n    \"Need fit: candidate is 'should'-level support for N4 only, not a need in its own right; it does not supply pollutant, traffic, weather or clinic data.\",\n    \"Coverage: a single probe (IT 2025, 13 records, max date 2025-12-26) succeeded; the 2024 year and the 2004-2005 prototype window were not probed. The prototype window is out of the candidate's target_windows anyway.\",\n    \"Licence gap: the register and GitHub MIT licence cover the software; no explicit licence for the served holiday data was found.\",\n    \"Register conflict on approval: register says not_required_open_data for production, while policy.open_data_links says production use of any external dataset needs Legal sign-off. Legal sign-off status not established.\",\n    \"Response was served from cache in the probe (from_cache=true), so freshness of the response is not confirmed.\",\n    \"Register lists endpoint as v3 only; the GitHub README shows a v4 API (/api/v4/Holidays/...). Version in use should be confirmed before build.\"\n   ],\n   \"provenance\": [\n    {\n     \"claim\": \"Register entry: endpoint https://date.nager.at/api/v3/PublicHolidays/{year}/{country}, agreement_status not_required_open_data, approved_purposes prototyping and production, terms_url GitHub repo\",\n     \"evidence\": \"list_external_register (api.nager_public_holidays)\"\n    },\n    {\n     \"claim\": \"IT 2025 call returned HTTP 200, JSON, 2307 bytes, 13 records, dates 2025-01-01 to 2025-12-26, global=true, counties=null\",\n     \"evidence\": \"call_public_api api.nager_public_holidays {year:2025, country:IT}\"\n    },\n    {\n     \"claim\": \"Repository is MIT licensed; README describes the REST API and v4 endpoint\",\n     \"evidence\": \"probe_url https://github.com/nager/Nager.Date\"\n    },\n    {\n     \"claim\": \"Production use of external datasets needs Legal sign-off; open-data links allowed for prototyping, benchmarking and context\",\n     \"evidence\": \"list_external_register (policy.open_data_links notes)\"\n    }\n   ],\n   \"unknowns\": [\n    \"Licence governing the served holiday data (not stated; MIT covers repo code only)\",\n    \"Operator and owner of date.nager.at / nagerholidays.com\",\n    \"Whether Legal has signed off production use\",\n    \"Coverage and response for 2024 and for 2004-2005 (not probed)\",\n    \"Update cadence and data-refresh process\",\n    \"Whether the API version in the register (v3) is still the one served (README references v4)\",\n    \"Whether sub-national holidays exist in the data for IT (counties field was null in the sample only)\"\n   ]\n  },\n  \"rule_flags\": [\n   {\n    \"code\": \"LIC-UNKNOWN\",\n    \"evidence\": \"No licence established. Evidence field: \\\"No licence statement for the API data was found. The register lists terms_url https://github.com/nager/Nager.Date; the GitHub repo page read via probe_url (https://github.com/nager/Nager.Date) states 'MIT license' with a LICENSE file. That licence attaches to the software repository, not expressly to the holiday data served by nagerholidays.com. The register notes 'agreement_status: not_required_open_data' and approved_purposes ['prototyping','production'], but policy.open_data_links says production use of any external dataset needs Legal sign-off.\\\"\",\n    \"raised_by\": \"rule:rule_licence\"\n   }\n  ]\n },\n {\n  \"candidate\": {\n   \"need_ids\": [\n    \"N3\"\n   ],\n   \"target_windows\": [\n    \"prototype\",\n    \"production\"\n   ],\n   \"why_relevant\": \"Register source for hourly temperature and humidity at a justified Italian coordinate for both windows. Agreement not required (open data); approved purposes include prototyping and production. Default query uses Lisbon coordinates (38.72, -9.14) and default hourly list lacks relative humidity, so both must be overridden; the client city coordinates must be recorded as an assumption in decisions.md.\"\n  },\n  \"record\": {\n   \"source_id\": \"api.open_meteo_archive\",\n   \"kind\": \"public_api\",\n   \"title\": \"Open-Meteo Historical Weather API (reanalysis)\",\n   \"summary\": \"Gridded modelled historical weather reanalysis served by the Open-Meteo archive endpoint. Queried by decimal latitude/longitude, it returns hourly variables such as temperature_2m and relative_humidity_2m (requested explicitly; not in the register default list). Probes confirmed hourly values for a point in northern Italy (about 45.45N, 9.17E, elevation 138 m) for 2004-03-10 to 2004-03-12 and 2025-12-30 to 2025-12-31, so both prototype and production windows are covered at the probed points. It is a model output, not station observations, and the client city's coordinates are not stated in any source read.\",\n   \"schema\": {\n    \"documented\": \"structured\",\n    \"field_count\": 3,\n    \"fields\": [\n     {\n      \"name\": \"time\",\n      \"description\": \"Hourly timestamp, ISO 8601 (YYYY-MM-DDTHH:MM), in the requested timezone\",\n      \"type\": \"datetime\",\n      \"unit\": \"iso8601\",\n      \"pii\": false\n     },\n     {\n      \"name\": \"temperature_2m\",\n      \"description\": \"Air temperature at 2 m\",\n      \"type\": \"float\",\n      \"unit\": \"\\u00b0C\",\n      \"pii\": false\n     },\n     {\n      \"name\": \"relative_humidity_2m\",\n      \"description\": \"Relative humidity at 2 m\",\n      \"type\": \"float\",\n      \"unit\": \"%\",\n      \"pii\": false\n     }\n    ],\n    \"notes\": \"Request parameters: latitude, longitude (decimal degrees), start_date, end_date (YYYY-MM-DD), hourly variable list, timezone. Field list is from the probe response only; the full variable catalogue was not read from the docs.\"\n   },\n   \"temporal\": {\n    \"start\": \"2004-03-10\",\n    \"end\": \"2025-12-31\",\n    \"grain\": \"hourly\",\n    \"metadata_last_updated\": null,\n    \"open_ended\": null,\n    \"refresh_cadence\": \"unknown\"\n   },\n   \"spatial\": {\n    \"coverage\": [\n     \"IT\"\n    ],\n    \"code_system\": \"decimal latitude/longitude (WGS84); no country or district codes returned\",\n    \"notes\": \"Coverage is any point the grid supports; probed only at one northern-Italian point (45.46, 9.19). The client's location (Valdena is fictional) has no coordinates in the sources read, so the point must be set as an assumption and recorded in decisions.md. Lisbon default coordinates in the register are not used.\"\n   },\n   \"ownership\": {\n    \"owner\": null,\n    \"publisher\": \"Open-Meteo.com (per licence page; legal entity not stated in sources read)\",\n    \"steward\": null\n   },\n   \"licence\": {\n    \"name\": \"CC BY 4.0 (for Open-Meteo API data); upstream source licences vary\",\n    \"evidence\": \"probe_url https://open-meteo.com/en/licence (HTTP 200, last-modified header 2026-11-28): 'API data are offered under Attribution 4.0 International (CC BY 4.0)'. The same page lists upstream sources with differing terms: DWD, ECMWF, KNMI, MeteoSwiss, ItaliaMeteo-ARPAE CC-BY; UK Met Office CC-BY-SA; NOAA, M\\u00e9t\\u00e9o-France, JMA, CMC listed with no licence name shown; 'Weather reanalysis ... from Copernicus Climate Change Service C3S (Licence)'. Attribution required: link to Open-Meteo. Page also says the software is AGPLv3, which does not apply to data.\",\n    \"url\": \"https://open-meteo.com/en/licence\",\n    \"mixed_sources\": true,\n    \"agreement_status\": \"not_required_open_data (register api.open_meteo_archive; policy.open_data_links)\",\n    \"attribution_text\": \"Weather data by Open-Meteo.com (link required, per licence page)\",\n    \"commercial_use\": \"unknown\"\n   },\n   \"access\": {\n    \"method\": \"rest_api\",\n    \"auth_required\": false,\n    \"reachable\": true,\n    \"classification\": \"open data\",\n    \"approx_size_bytes\": null,\n    \"request_process\": \"Plain GET to https://archive-api.open-meteo.com/v1/archive; no key used in probes. Register approved purposes: prototyping, production. Policy: production use of an external dataset needs Legal sign-off (policy.open_data_links).\"\n   },\n   \"declared_metadata\": {\n    \"register_agreement_status\": \"not_required_open_data\",\n    \"approved_purposes\": [\n     \"prototyping\",\n     \"production\"\n    ],\n    \"default_timezone\": \"UTC\",\n    \"default_query_location\": \"Lisbon 38.72, -9.14 (register default, not client location)\",\n    \"default_hourly\": \"temperature_2m,shortwave_radiation\"\n   },\n   \"documentation_excerpts\": [\n    \"Register param_notes: 'latitude/longitude decimal degrees; start_date/end_date YYYY-MM-DD; hourly or daily variable lists. Keep probe ranges to a few days.'\",\n    \"Licence page: 'API data are offered under Attribution 4.0 International (CC BY 4.0)'\",\n    \"Licence page: 'Weather reanalysis, air quality forecasts and elevation data from Copernicus Climate Change Service C3S'\"\n   ],\n   \"quality_notes\": [\n    \"This is modelled reanalysis, not observed station data. It cannot replace the city's station readings for explaining poor-air days; treat it as meteorological context and record the difference in the method.\",\n    \"Probe returned timezone GMT with utc_offset_seconds 0, matching the requested timezone=UTC. Align timestamps with the air-quality ts_utc before joining.\",\n    \"Register default query (Lisbon coordinates, shortwave_radiation, 2014 dates) is not fit for use. Lisbon coordinates must be overridden, and relative_humidity_2m must be requested explicitly (it is not in the default list).\",\n    \"Candidate record said the terms were not read in the scout pass; this profile reads https://open-meteo.com/en/licence. Upstream licences differ by model source, and the underlying reanalysis model was not named in the sources read, so the licence for the reanalysis component cannot be fixed from these sources.\",\n    \"Coverage was probed only at the start of the prototype window and at the end of the production window, for 2-3 days each, at one point. Completeness of the full range was not checked.\"\n   ],\n   \"provenance\": [\n    {\n     \"claim\": \"Endpoint https://archive-api.open-meteo.com/v1/archive is listed as not_required_open_data, with approved purposes prototyping and production; default query is Lisbon with timezone UTC\",\n     \"evidence\": \"list_external_register (api.open_meteo_archive)\"\n    },\n    {\n     \"claim\": \"The endpoint returns hourly temperature_2m and relative_humidity_2m for 2004-03-10 to 2004-03-12 and 2025-12-30 to 2025-12-31 at 45.46N, 9.19E (elevation 138 m, timezone GMT offset 0)\",\n     \"evidence\": \"call_public_api api.open_meteo_archive (two calls, start_date 2004-03-10 and 2025-12-30)\"\n    },\n    {\n     \"claim\": \"API data are CC BY 4.0; upstream sources have their own licences, and C3S reanalysis is listed with a licence link\",\n     \"evidence\": \"probe_url https://open-meteo.com/en/licence (status 200)\"\n    },\n    {\n     \"claim\": \"Candidate notes flag the Lisbon default location, the missing humidity variable and the modelled nature of the output\",\n     \"evidence\": \"internal candidate record for api.open_meteo_archive (suspected_issues)\"\n    },\n    {\n     \"claim\": \"Docs URL for the historical API is https://open-meteo.com/en/docs/historical-weather-api\",\n     \"evidence\": \"list_external_register docs_url\"\n    }\n   ],\n   \"unknowns\": [\n    \"Client location coordinates: Valdena has no coordinates in the sources read; the probe used Milan-area coordinates only to test the endpoint, not as the client location\",\n    \"Name of the underlying reanalysis model and its own licence terms\",\n    \"Commercial-use permission: the licence page does not settle it for this use; Legal sign-off is needed for production (policy.open_data_links)\",\n    \"Full coverage for every date between 2004-03-10 and 2025-12-31 was not checked; only the probed days were tested\",\n    \"Refresh cadence and update lag of the archive are not stated in the sources read\",\n    \"Legal entity behind Open-Meteo and the owner/steward of the service are not stated in the sources read\",\n    \"Rate limits, fair-use or API key rules for production volume were not read\",\n    \"Full variable catalogue (docs page not read)\",\n    \"Whether the requested UTC series can be aligned to the air-quality ts_utc without gaps (not tested)\"\n   ]\n  },\n  \"rule_flags\": [\n   {\n    \"code\": \"LIC-ATTRIBUTION\",\n    \"evidence\": \"Licence 'CC BY 4.0 (for Open-Meteo API data); upstream source licences vary' requires attribution\",\n    \"raised_by\": \"rule:rule_licence\"\n   },\n   {\n    \"code\": \"LIC-MIXED\",\n    \"evidence\": \"Record states that parts come from upstream providers with different terms\",\n    \"raised_by\": \"rule:rule_licence\"\n   }\n  ]\n },\n {\n  \"candidate\": {\n   \"need_ids\": [\n    \"N1\"\n   ],\n   \"target_windows\": [\n    \"production\"\n   ],\n   \"why_relevant\": \"Only internal source for hourly NO2/PM2.5 by station. Catalog temporal coverage starts 2023-01-01, so it covers the production window 2024-01-01 to 2025-12-31 but cannot serve the 2004-2005 prototype. Timestamps are ts_utc (hour start, UTC), units ug/m3, refresh hourly, last refreshed 2026-10-14.\"\n  },\n  \"record\": {\n   \"source_id\": \"internal.airq.station_readings\",\n   \"kind\": \"internal\",\n   \"title\": \"City station readings (hourly) - NO2 and PM2.5 from city Environment Monitoring Unit stations\",\n   \"summary\": \"Hourly NO2 and PM2.5 concentrations (ug/m3) per city monitoring station, keyed by station_id and UTC hour start, owned by the Environment Monitoring Unit. The catalog gives about 4.2 million rows with coverage starting 2023-01-01 and open end, refreshed hourly (last refreshed 2026-10-14). It can serve the production window (2024-2025) for N1 only; it has no traffic, weather or clinic fields and cannot serve the 2004-2005 prototype. One station (VR-03) stopped reporting on 2024-06-30 according to the wiki, so the network is not uniform over the production window.\",\n   \"schema\": {\n    \"documented\": \"structured\",\n    \"field_count\": 4,\n    \"fields\": [\n     {\n      \"name\": \"station_id\",\n      \"type\": \"string\",\n      \"description\": \"Monitoring station code\",\n      \"pii\": false\n     },\n     {\n      \"name\": \"ts_utc\",\n      \"type\": \"timestamp\",\n      \"description\": \"Hour start, UTC\",\n      \"pii\": false,\n      \"unit\": \"UTC\"\n     },\n     {\n      \"name\": \"no2_ugm3\",\n      \"type\": \"numeric\",\n      \"description\": \"NO2 concentration, micrograms per cubic metre\",\n      \"pii\": false,\n      \"unit\": \"ug/m3\"\n     },\n     {\n      \"name\": \"pm25_ugm3\",\n      \"type\": \"numeric\",\n      \"description\": \"PM2.5 concentration, micrograms per cubic metre\",\n      \"pii\": false,\n      \"unit\": \"ug/m3\"\n     }\n    ],\n    \"notes\": \"Column types and descriptions from catalog entry only; no data sample was taken because the store is a warehouse_sql location requiring a request.\"\n   },\n   \"temporal\": {\n    \"start\": \"2023-01-01\",\n    \"end\": null,\n    \"grain\": \"hourly\",\n    \"metadata_last_updated\": \"2026-10-14\",\n    \"open_ended\": true,\n    \"refresh_cadence\": \"hourly\"\n   },\n   \"spatial\": {\n    \"coverage\": [\n     \"IT\"\n    ],\n    \"code_system\": \"station_id (free local station codes, e.g. VR-03; no coordinates or district field in catalog)\",\n    \"notes\": \"City of Valdena (fictional client geography, northern Italy). Stations identified by local codes only; no station-to-district or coordinate mapping in the catalog entry.\"\n   },\n   \"ownership\": {\n    \"owner\": \"Environment Monitoring Unit\",\n    \"publisher\": null,\n    \"steward\": \"Giulia Rossi\"\n   },\n   \"licence\": {\n    \"name\": \"internal\",\n    \"agreement_status\": null,\n    \"attribution_text\": null,\n    \"commercial_use\": \"not_applicable\",\n    \"evidence\": \"catalog_entry internal.airq.station_readings: classification 'internal'\",\n    \"mixed_sources\": false,\n    \"url\": null\n   },\n   \"access\": {\n    \"method\": \"warehouse_sql\",\n    \"auth_required\": true,\n    \"reachable\": null,\n    \"classification\": \"internal\",\n    \"approx_size_bytes\": null,\n    \"request_process\": \"Request to the Environment Monitoring Unit (catalog access.request_process). No evidence in the sources that a request has been raised or granted.\"\n   },\n   \"declared_metadata\": {\n    \"contains_pii\": false,\n    \"status\": \"active\",\n    \"classification\": \"internal\",\n    \"grain\": \"hourly\",\n    \"row_count_approx\": 4200000,\n    \"refresh_cadence\": \"hourly\"\n   },\n   \"documentation_excerpts\": [\n    \"Hourly NO2 and PM2.5 readings from the city's own monitoring stations. (catalog description)\",\n    \"Station VR-03 (Via Roma) was switched off on 2024-06-30. Its readings stop there. (wiki station_network, last_edited 2024-07-01)\",\n    \"The other stations report continuously from 2023-01-01. (wiki station_network, last_edited 2024-07-01)\"\n   ],\n   \"quality_notes\": [\n    \"Catalog vs wiki disagreement on network status: catalog entry says status 'active' and refresh hourly (last_refreshed 2026-10-14), while wiki station_network (last_edited 2024-07-01) says VR-03 was switched off 2024-06-30 and the catalog still lists the network as active. The wiki is about 2 years older than the catalog export, so it may not reflect current station status.\",\n    \"Station VR-03 has no readings after 2024-06-30 per wiki; within the 2024-01-01 to 2025-12-31 production window it covers only the first half of 2024 for that station. Expect missingness for that station from 2024-07-01 onward.\",\n    \"Catalog temporal_coverage start 2023-01-01 agrees with wiki statement that other stations report from 2023-01-01; the catalog end is null (open-ended), which is not a verified coverage check.\",\n    \"No station relocation or renamed-code note exists in the catalog entry.\",\n    \"Catalog has no unit or missing-value documentation beyond the column descriptions; no sentinel or negative-value check was possible without access.\",\n    \"Prototype window (2004-03-10 to 2005-04-04) is outside the catalog coverage; this source cannot serve N1 for the prototype.\",\n    \"Traffic (N2) and temperature/humidity (N3) are not in this table; the related traffic catalog entry traffic.hourly_counts reports a counter replacement on 2024-03-18 (wiki counter_replacement_2024), which is outside this source but relevant to joins.\"\n   ],\n   \"provenance\": [\n    {\n     \"claim\": \"Catalog entry: owner Environment Monitoring Unit, steward Giulia Rossi, status active, classification internal, contains_pii false\",\n     \"evidence\": \"get_catalog_entry internal.airq.station_readings\"\n    },\n    {\n     \"claim\": \"Temporal coverage start 2023-01-01, end null; refresh hourly; last_refreshed 2026-10-14; ~4.2M rows\",\n     \"evidence\": \"get_catalog_entry internal.airq.station_readings\"\n    },\n    {\n     \"claim\": \"Columns station_id, ts_utc (UTC hour start), no2_ugm3, pm25_ugm3\",\n     \"evidence\": \"get_catalog_entry internal.airq.station_readings\"\n    },\n    {\n     \"claim\": \"Access by warehouse_sql, request to Environment Monitoring Unit\",\n     \"evidence\": \"get_catalog_entry internal.airq.station_readings access block\"\n    },\n    {\n     \"claim\": \"VR-03 switched off 2024-06-30; other stations continuous from 2023-01-01; catalog still lists network as active\",\n     \"evidence\": \"read_wiki_page station_network (last_edited 2024-07-01)\"\n    },\n    {\n     \"claim\": \"Traffic counter replacement on 2024-03-18 in related source\",\n     \"evidence\": \"search_internal_catalog 'station network VR-03...' hit counter_replacement_2024 (snippet only, page not opened)\"\n    }\n   ],\n   \"unknowns\": [\n    \"Whether the Environment Monitoring Unit has approved or fulfilled the access request; reachability of the warehouse table is unverified.\",\n    \"Whether VR-03 is still off, or whether any other stations changed after 2024-07-01 (wiki last edited 2024-07-01).\",\n    \"Actual row counts, missing-value rates, sentinel values and units validation (no sample taken).\",\n    \"Whether the table covers the 2024-2025 production window without gaps beyond VR-03.\",\n    \"Station coordinates and mapping to districts or to the traffic counters; no spatial metadata in the catalog.\",\n    \"Refresh history and whether back-fills or corrections occur.\",\n    \"Data retention or consent conditions beyond classification 'internal'.\"\n   ],\n   \"status\": \"active\",\n   \"canonical_ref\": \"airq.station_readings\"\n  },\n  \"rule_flags\": [\n   {\n    \"code\": \"ACC-RESTRICTED\",\n    \"evidence\": \"auth_required=True, classification=internal, process='Request to the Environment Monitoring Unit (catalog access.request_process). No evidence in the sources that a request has been raised or granted.'\",\n    \"raised_by\": \"rule:rule_access\"\n   }\n  ]\n },\n {\n  \"candidate\": {\n   \"need_ids\": [\n    \"N4\"\n   ],\n   \"target_windows\": [\n    \"production\"\n   ],\n   \"why_relevant\": \"Only permitted clinic source (per clinic_data_policy wiki): daily respiratory visit counts by district, no patient identifiers. Catalog coverage from 2022-01-01, so it covers the production window; refresh daily; owner Clinical Analytics.\"\n  },\n  \"record\": {\n   \"source_id\": \"internal.clinic.resp_visits_daily\",\n   \"kind\": \"internal\",\n   \"title\": \"Respiratory visits (daily, by district)\",\n   \"summary\": \"Internal Azure warehouse table of respiratory clinic visit counts per day and per district, with no patient identifiers. The catalog gives about 40,000 rows, from 2022-01-01 with no end date, refreshed daily (last refreshed 2026-10-14). Grain is daily by district of residence, so it can cover the production window (2024-01-01 to 2025-12-31) for N4 only; it does not meet the hourly or patient-level needs. Access is by request to Clinical Analytics and no approval is recorded in the sources read.\",\n   \"schema\": {\n    \"documented\": \"structured\",\n    \"field_count\": 3,\n    \"fields\": [\n     {\n      \"name\": \"visit_date\",\n      \"description\": \"Day of the visits\",\n      \"type\": \"date\",\n      \"unit\": null,\n      \"pii\": false\n     },\n     {\n      \"name\": \"district\",\n      \"description\": \"District of residence\",\n      \"type\": \"string\",\n      \"unit\": null,\n      \"pii\": false\n     },\n     {\n      \"name\": \"visit_count\",\n      \"description\": \"Respiratory visits that day\",\n      \"type\": \"integer\",\n      \"unit\": \"visits per day per district\",\n      \"pii\": false\n     }\n    ],\n    \"notes\": \"Column definitions are one line each in the catalog. No diagnosis-code definition, coding-scheme or district code list is documented. The sample was not read (no data access was attempted).\"\n   },\n   \"temporal\": {\n    \"start\": \"2022-01-01\",\n    \"end\": null,\n    \"grain\": \"daily\",\n    \"metadata_last_updated\": \"2026-10-14\",\n    \"open_ended\": true,\n    \"refresh_cadence\": \"daily\"\n   },\n   \"spatial\": {\n    \"coverage\": [\n     \"IT\"\n    ],\n    \"code_system\": \"free-text district names (codes not documented)\",\n    \"notes\": \"Valdena city clinic data; the district code system and boundary history are not documented. Geography per use case is IT.\"\n   },\n   \"ownership\": {\n    \"owner\": \"Clinical Analytics\",\n    \"publisher\": null,\n    \"steward\": \"Chiara Conti\"\n   },\n   \"licence\": {\n    \"name\": \"internal\",\n    \"agreement_status\": null,\n    \"attribution_text\": null,\n    \"commercial_use\": \"not_applicable\",\n    \"evidence\": \"internal.clinic.resp_visits_daily catalog entry: classification 'internal'; no licence field present\",\n    \"mixed_sources\": false,\n    \"url\": null\n   },\n   \"access\": {\n    \"method\": \"warehouse_sql\",\n    \"auth_required\": true,\n    \"reachable\": null,\n    \"classification\": \"internal\",\n    \"approx_size_bytes\": null,\n    \"request_process\": \"Request to Clinical Analytics (catalog access.request_process). No approval evidence found in the wiki or catalog.\"\n   },\n   \"declared_metadata\": {\n    \"contains_pii\": false,\n    \"classification\": \"internal\",\n    \"status\": \"active\",\n    \"grain\": \"daily\",\n    \"row_count_approx\": 40000,\n    \"last_refreshed\": \"2026-10-14\"\n   },\n   \"documentation_excerpts\": [\n    \"Respiratory clinic visits counted per day and per district. Contains no patient identifiers. (catalog description)\",\n    \"Only daily counts by district (`clinic.resp_visits_daily`) may be used for this purpose. (clinic_data_policy, last_edited 2025-02-01)\",\n    \"Patient postcode and age band are personal data. They must not leave the clinic systems for analysis. (clinic_data_policy, last_edited 2025-02-01)\"\n   ],\n   \"quality_notes\": [\n    \"Coverage gap for the prototype window: the source starts 2022-01-01, so it does not cover 2004-03-10 to 2005-04-04. It is not needed there (N4 is production-only).\",\n    \"Catalog metadata (exported 2026-10-14) and wiki (clinic_data_policy, last edited 2025-02-01) agree that this table is the only permitted clinic source for daily counts; the wiki names it but says nothing about its definition, suppression or approval.\",\n    \"Respiratory visit definition (which diagnosis codes count) is not documented in the catalog entry or in clinic_data_policy.\",\n    \"No documented small-cell suppression rule in the catalog or the wiki; the disclosure rule is an open question. Low district-day counts may be disclosive.\",\n    \"No documented change history: clinic system or coding changes in 2024-2025 and district boundary changes are not recorded in any source read.\",\n    \"Row count (about 40,000) is an approximation; with daily grain from 2022-01-01 to 2026-10-14 this is not checked against the window and was not verified by sampling.\",\n    \"District of residence is a geographic field; combined with daily counts it is a quasi-identifier, so the policy restricting outputs should be confirmed by the Data Protection Office.\",\n    \"No data sample was read; no warehouse access was attempted, so schema, value sets and sentinel values are unverified.\"\n   ],\n   \"provenance\": [\n    {\n     \"claim\": \"Table is internal, daily grain, district-level, no patient identifiers, owner Clinical Analytics, steward Chiara Conti, status active, coverage from 2022-01-01 with open end, refreshed daily, last refreshed 2026-10-14, about 40,000 rows, access by warehouse_sql via request to Clinical Analytics\",\n     \"evidence\": \"get_catalog_entry internal.clinic.resp_visits_daily\"\n    },\n    {\n     \"claim\": \"Table is the only permitted clinic source for daily district counts; patient-level visits and postcode/age band must not leave clinic systems; policy last edited 2025-02-01, owner Data Protection Office\",\n     \"evidence\": \"read_wiki_page clinic_data_policy\"\n    },\n    {\n     \"claim\": \"Hourly traffic counts exist as a separate source (traffic.hourly_counts); a 2024-03-18 road counter replacement is documented in counter_replacement_2024\",\n     \"evidence\": \"search_internal_catalog 'respiratory clinic visits daily district counts clinic data policy' hits\"\n    },\n    {\n     \"claim\": \"Patient-level table clinic.patient_visits exists but is excluded by policy for this analysis\",\n     \"evidence\": \"search_internal_catalog hit clinic.patient_visits and read_wiki_page clinic_data_policy\"\n    },\n    {\n     \"claim\": \"Catalog description, columns (visit_date, district, visit_count) and types\",\n     \"evidence\": \"get_catalog_entry internal.clinic.resp_visits_daily\"\n    }\n   ],\n   \"unknowns\": [\n    \"Diagnosis codes or definition of 'respiratory visit'\",\n    \"Small-cell suppression or disclosure rule\",\n    \"District code list and boundary changes over time\",\n    \"Clinic system or coding changes in 2022-2026\",\n    \"Whether the access request to Clinical Analytics has been approved\",\n    \"Actual data values, nulls and date gaps (no sample read)\",\n    \"Whether the 40,000 row count and 2022 start are accurate\",\n    \"Whether district-level counts can be published outside the clinic systems (Data Protection Office position)\"\n   ],\n   \"status\": \"active\"\n  },\n  \"rule_flags\": [\n   {\n    \"code\": \"ACC-RESTRICTED\",\n    \"evidence\": \"auth_required=True, classification=internal, process='Request to Clinical Analytics (catalog access.request_process). No approval evidence found in the wiki or catalog.'\",\n    \"raised_by\": \"rule:rule_access\"\n   }\n  ]\n },\n {\n  \"candidate\": {\n   \"need_ids\": [\n    \"N2\"\n   ],\n   \"target_windows\": [\n    \"production\"\n   ],\n   \"why_relevant\": \"Only candidate for N2 hourly vehicle traffic near stations. Catalog coverage 2021-01-01 onward, so it covers the production window, with refresh hourly and owner Mobility Office. Timestamp ts_local is local time, not UTC.\"\n  },\n  \"record\": {\n   \"source_id\": \"internal.traffic.hourly_counts\",\n   \"kind\": \"internal\",\n   \"title\": \"Road traffic counts (hourly), vehicles per hour by road counter near monitoring stations\",\n   \"summary\": \"Internal Mobility Office table of vehicles counted per hour by road counters located near the city's air-quality monitoring stations. Grain is hourly, keyed by counter_id and local hour-start timestamp (ts_local), with about 15 million rows per the catalog. Catalog coverage starts 2021-01-01 and is open-ended with hourly refresh; the production window (2024-01-01 to 2025-12-31) falls inside it. The data was not sampled: access is by warehouse SQL on request to the Mobility Office.\",\n   \"schema\": {\n    \"documented\": \"structured\",\n    \"field_count\": 3,\n    \"fields\": [\n     {\n      \"name\": \"counter_id\",\n      \"type\": \"string\",\n      \"description\": \"Road counter code\",\n      \"pii\": false,\n      \"unit\": null\n     },\n     {\n      \"name\": \"ts_local\",\n      \"type\": \"timestamp\",\n      \"description\": \"Hour start, local time\",\n      \"pii\": false,\n      \"unit\": \"local time (no UTC offset documented)\"\n     },\n     {\n      \"name\": \"vehicles\",\n      \"type\": \"integer\",\n      \"description\": \"Vehicles counted in the hour\",\n      \"pii\": false,\n      \"unit\": \"vehicles per hour\"\n     }\n    ],\n    \"notes\": \"No station_id, direction, lane or distance-to-station field is documented. Direction semantics change on 2024-03-18 (see wiki).\"\n   },\n   \"temporal\": {\n    \"start\": \"2021-01-01\",\n    \"end\": null,\n    \"grain\": \"hourly\",\n    \"metadata_last_updated\": \"2026-10-12\",\n    \"open_ended\": true,\n    \"refresh_cadence\": \"hourly (catalog refresh_cadence)\"\n   },\n   \"spatial\": {\n    \"coverage\": [\n     \"IT\"\n    ],\n    \"code_system\": \"free-text/local counter codes (counter_id); no station join key documented\",\n    \"notes\": \"Coverage described as road counters near monitoring stations in the Valdena city area. Geographic coverage of counters and their distance to stations are not stated in the catalog.\"\n   },\n   \"ownership\": {\n    \"owner\": \"Mobility Office\",\n    \"publisher\": null,\n    \"steward\": \"named steward recorded in catalog (not copied here)\"\n   },\n   \"licence\": {\n    \"name\": \"internal\",\n    \"agreement_status\": null,\n    \"attribution_text\": null,\n    \"commercial_use\": \"not_applicable\",\n    \"evidence\": \"get_catalog_entry internal.traffic.hourly_counts: classification 'internal'\",\n    \"mixed_sources\": false,\n    \"url\": null\n   },\n   \"access\": {\n    \"method\": \"warehouse_sql\",\n    \"auth_required\": true,\n    \"reachable\": null,\n    \"request_process\": \"Request to the Mobility Office (catalog access.request_process)\",\n    \"classification\": \"internal\",\n    \"approx_size_bytes\": null\n   },\n   \"declared_metadata\": {\n    \"contains_pii\": false,\n    \"classification\": \"internal\",\n    \"status\": \"active\",\n    \"row_count_approx\": 15000000,\n    \"grain\": \"hourly\",\n    \"last_refreshed\": \"2026-10-12\"\n   },\n   \"documentation_excerpts\": [\n    \"Vehicles counted per hour by road counters near the monitoring stations. (catalog description)\",\n    \"Before that date, counts were recorded per direction. From 2024-03-18, counts are both directions combined.\",\n    \"Do not compare counts across the change without adjusting for it. The catalog entry for `traffic.hourly_counts` has no note about this. (counter_replacement_2024, last_edited 2024-04-02)\",\n    \"Hour start, local time (ts_local column description)\"\n   ],\n   \"quality_notes\": [\n    \"Undocumented break in series: counters were replaced 2024-03-18 and counting changed from per-direction to both-directions-combined (wiki counter_replacement_2024, last_edited 2024-04-02). Catalog entry (exported 2026-10-14) still carries no note on this, so catalog and wiki disagree by omission. The change falls inside the production window (2024-01-01 to 2025-12-31), so the series cannot be used across the change without adjustment.\",\n    \"Timestamp ts_local is local time with no UTC offset documented; DST handling must be set before joining to UTC-based air-quality or weather timestamps.\",\n    \"No counter_id to monitoring station_id mapping and no distance-to-station field are documented; the 'near monitoring stations' claim is unverified.\",\n    \"No missingness, outage or zero-flag fields are documented; zeros may represent sensor outages rather than true zero traffic (candidate suspicion, not verified because the table was not sampled).\",\n    \"Catalog says refresh hourly with last_refreshed 2026-10-12, but the catalog export is 2026-10-14; freshness is as declared by the catalog, not checked.\",\n    \"The table was not sampled: access requires a request to the Mobility Office, so value ranges, sentinel values and direction-count behaviour are unverified.\"\n   ],\n   \"provenance\": [\n    {\n     \"claim\": \"Table is internal, owned by Mobility Office, active, grain hourly, coverage from 2021-01-01 open-ended, refresh hourly, row count ~15M, access via warehouse_sql with request to Mobility Office\",\n     \"evidence\": \"get_catalog_entry internal.traffic.hourly_counts\"\n    },\n    {\n     \"claim\": \"Counters replaced 2024-03-18; counts per direction before, both directions combined after; do not compare without adjustment; catalog has no note\",\n     \"evidence\": \"read_wiki_page counter_replacement_2024 (last_edited 2024-04-02)\"\n    },\n    {\n     \"claim\": \"Columns are counter_id (string), ts_local (timestamp, local hour start), vehicles (integer, vehicles per hour); no station key or distance field\",\n     \"evidence\": \"get_catalog_entry internal.traffic.hourly_counts columns\"\n    },\n    {\n     \"claim\": \"Licence is internal, not applicable to commercial use; no PII flagged\",\n     \"evidence\": \"get_catalog_entry internal.traffic.hourly_counts classification and contains_pii\"\n    }\n   ],\n   \"unknowns\": [\n    \"Whether the table can be read at all: no connection was attempted and access depends on a request to the Mobility Office.\",\n    \"Number and location of counters, and their distance to each monitoring station.\",\n    \"Direction semantics before 2024-03-18 and any adjustment factor for the change.\",\n    \"Whether zeros reflect outages; whether any missingness flags exist outside the three documented columns.\",\n    \"Timezone rule used in ts_local (DST handling).\",\n    \"Actual data range, value distribution and duplicate handling (not sampled).\",\n    \"Size in bytes (only a row count is stated).\",\n    \"Whether the 2021-2023 history is complete and whether it uses the same counter set.\"\n   ],\n   \"status\": \"active\",\n   \"location\": \"azure://valdena-health/mobility/traffic_hourly\"\n  },\n  \"rule_flags\": [\n   {\n    \"code\": \"ACC-RESTRICTED\",\n    \"evidence\": \"auth_required=True, classification=internal, process='Request to the Mobility Office (catalog access.request_process)'\",\n    \"raised_by\": \"rule:rule_access\"\n   }\n  ]\n },\n {\n  \"candidate\": {\n   \"need_ids\": [\n    \"N1\"\n   ],\n   \"target_windows\": [\n    \"prototype\"\n   ],\n   \"why_relevant\": \"Sensors deployed throughout the City by Open Air Chicago measuring fine particulate matter 2.5 (PM2.5) and nitrogen dioxide (NO2)\"\n  },\n  \"record\": {\n   \"source_id\": \"link.data_open_air_chicago_hour_aggre_d4970b\",\n   \"kind\": \"dataset_link\",\n   \"title\": \"City of Chicago - Open Air Chicago Hour Aggregations (data.gov landing page)\",\n   \"summary\": \"Hourly (UTC hour-mean) PM2.5 and NO2 readings from Open Air Chicago sensors deployed across the City of Chicago, US, with NowCast and 24-hour rolling-mean aggregations; six sensors also record black carbon and weather. The catalog landing page is reachable, but the data files are on data.cityofchicago.org, which is not on the allowlist, so no data could be sampled. Geography is Chicago (US), not Italy, and traffic and clinic data are not described.\",\n   \"canonical_ref\": \"catalog.data.gov/dataset/open-air-chicago-hour-aggregations\",\n   \"schema\": {\n    \"documented\": \"free_text_only\",\n    \"field_count\": null,\n    \"fields\": [],\n    \"notes\": \"Field list not read: columns.json on data.cityofchicago.org is on a host that is not allowlisted. Only the prose description on the landing page was read.\"\n   },\n   \"temporal\": {\n    \"start\": null,\n    \"end\": null,\n    \"grain\": \"hourly\",\n    \"metadata_last_updated\": \"2026-11-30\",\n    \"open_ended\": null,\n    \"refresh_cadence\": null\n   },\n   \"spatial\": {\n    \"coverage\": [\n     \"US\"\n    ],\n    \"code_system\": \"free-text / sensor locations within City of Chicago (no ISO code)\",\n    \"notes\": \"Chicago, Illinois, US. Not a geographic match for the Valdena (Italy) use case. jsonld spatialCoverage is null.\"\n   },\n   \"ownership\": {\n    \"owner\": \"City of Chicago (data.cityofchicago.org)\",\n    \"publisher\": \"data.cityofchicago.org (per jsonld publisher); harvested to catalog.data.gov\",\n    \"steward\": null\n   },\n   \"licence\": {\n    \"name\": null,\n    \"evidence\": \"jsonld license: null; inspect_dataset_link licence_name null, found_in null; data.gov footer text only.\",\n    \"commercial_use\": \"unknown\",\n    \"url\": null,\n    \"attribution_text\": null,\n    \"agreement_status\": null,\n    \"mixed_sources\": null\n   },\n   \"access\": {\n    \"method\": \"file_download (CSV/JSON/GeoJSON on data.cityofchicago.org)\",\n    \"auth_required\": null,\n    \"reachable\": false,\n    \"approx_size_bytes\": null,\n    \"classification\": null,\n    \"request_process\": \"Host data.cityofchicago.org is not on config/allowlist.json (DOMAIN_NOT_ALLOWLISTED on sample_data_file). Allowlisting of this host would be needed to read the data. Landing page on catalog.data.gov returned HTTP 200.\"\n   },\n   \"declared_metadata\": {\n    \"has_missing_values\": null,\n    \"contains_pii\": null,\n    \"isAccessibleForFree\": null,\n    \"license\": null,\n    \"temporalCoverage\": null,\n    \"spatialCoverage\": null,\n    \"datePublished\": \"2026-01-26\",\n    \"dateModified\": \"2026-11-30\"\n   },\n   \"documentation_excerpts\": [\n    \"Sensors deployed throughout the City by Open Air Chicago measuring fine particulate matter 2.5 (PM2.5) and nitrogen dioxide (NO2). All sensors collect data on PM2.5 and NO2. Six sensors also collect data on black carbon (BC) and current weather conditions.\",\n    \"1-hour mean measurements are calculated by averaging all individual measurements collected during a specific UTC hour.\",\n    \"Catalog Last Checked: December 02, 2026 at 07:39 PM | Dataset Last Updated: November 30, 2026\"\n   ],\n   \"quality_notes\": [\n    \"Geography mismatch: source covers Chicago, US; use case needs Italy (IT). Does not meet N1 for the prototype on geography grounds.\",\n    \"Date anomaly: dateModified / Dataset Last Updated 2026-11-30 and Catalog Last Checked 2026-12-02 are AFTER the use case as_of date 2026-10-15. Treat this metadata as unreliable.\",\n    \"Temporal coverage not declared (temporalCoverage null); could not be checked against the prototype window 2004-03-10 to 2005-04-04. Not assumed.\",\n    \"Only N1 (PM2.5/NO2 hourly) is addressed by the description. N2 traffic is not described; N3 weather exists only at six sensors; N4-N6 not described.\",\n    \"No data sampled: sample_data_file to data.cityofchicago.org refused with DOMAIN_NOT_ALLOWLISTED. No schema, sentinel or missing-value checks available.\",\n    \"Licence unknown: jsonld licence null and no licence text found. Do not assume City of Chicago open-data terms.\"\n   ],\n   \"provenance\": [\n    {\n     \"claim\": \"Landing page resolves (HTTP 200) and describes hourly PM2.5/NO2 sensor data, with 6 sensors also recording BC and weather.\",\n     \"evidence\": \"inspect_dataset_link https://catalog.data.gov/dataset/open-air-chicago-hour-aggregations\"\n    },\n    {\n     \"claim\": \"Distribution files (JSON, XML, CSV, KML, KMZ, GeoJSON) are hosted on data.cityofchicago.org.\",\n     \"evidence\": \"inspect_dataset_link jsonld_datasets[0].distribution and data_links\"\n    },\n    {\n     \"claim\": \"Data host data.cityofchicago.org is not allowlisted; sampling refused.\",\n     \"evidence\": \"sample_data_file https://data.cityofchicago.org/api/v3/views/di9s-96ws/export.csv?accessType=DOWNLOAD -> DOMAIN_NOT_ALLOWLISTED\"\n    },\n    {\n     \"claim\": \"Licence field is null; no licence name found.\",\n     \"evidence\": \"inspect_dataset_link licence {licence_name: null, found_in: null}; jsonld license: null\"\n    },\n    {\n     \"claim\": \"datePublished 2026-01-26, dateModified 2026-11-30; temporalCoverage and spatialCoverage null.\",\n     \"evidence\": \"inspect_dataset_link jsonld_datasets[0]\"\n    },\n    {\n     \"claim\": \"Use case geography is IT and prototype window is 2004-03-10 to 2005-04-04.\",\n     \"evidence\": \"use_case_spec UC1 geography.primary and windows\"\n    }\n   ],\n   \"unknowns\": [\n    \"Actual data start and end dates (no temporal coverage declared; file not readable).\",\n    \"Whether any data exists for the 2004-2005 prototype window.\",\n    \"Licence and terms of use; whether commercial use is permitted.\",\n    \"Column schema, units, missing-value conventions, sensor location fields.\",\n    \"Whether the dataset was updated after the as_of date of 2026-10-15 (metadata dates post-date it).\",\n    \"Who decides on allowlisting data.cityofchicago.org; the sources read do not name an approver.\",\n    \"Presence of traffic, wider temperature/humidity, or clinic data (N2-N5): not described.\"\n   ],\n   \"location\": \"Chicago, Illinois, US (sensor network)\",\n   \"status\": \"active\"\n  },\n  \"rule_flags\": [\n   {\n    \"code\": \"LIC-UNKNOWN\",\n    \"evidence\": \"No licence established. Evidence field: 'jsonld license: null; inspect_dataset_link licence_name null, found_in null; data.gov footer text only.'\",\n    \"raised_by\": \"rule:rule_licence\"\n   },\n   {\n    \"code\": \"ACC-UNREACHABLE\",\n    \"evidence\": \"Record states the source could not be reached or restored\",\n    \"raised_by\": \"rule:rule_access\"\n   }\n  ]\n },\n {\n  \"candidate\": {\n   \"need_ids\": [\n    \"N6\"\n   ],\n   \"target_windows\": [\n    \"prototype\",\n    \"production\"\n   ],\n   \"why_relevant\": \"This indicator provides information on the number of deaths in the EU-27 Member States attributable to long-term exposure to fine particulate matter (PM2.5) since the year 2005\"\n  },\n  \"record\": {\n   \"source_id\": \"link.europa_6628e569_49a6_412f_a6a9_c_2069b8\",\n   \"kind\": \"dataset_link\",\n   \"title\": \"[EU SDG 11_52] Premature deaths due to exposure to fine particulate matter (PM2.5), EEA Datahub\",\n   \"canonical_ref\": \"www.eea.europa.eu/en/datahub/datahubitem-view/6628e569-49a6-412f-a6a9-cca8ecafee5e\",\n   \"summary\": \"EEA Datahub item publishing estimated annual premature deaths attributable to long-term PM2.5 exposure for EU-27 Member States, with NUTS2 and NUTS3 sub-national variants, for 2005-2023 (latest release published 5 Dec 2025). Grain is annual and geography is national or NUTS region. It provides national yearly context only and contains no hourly pollutant, traffic, weather or clinic data, and it does not cover the 2004-2005 prototype window or the 2024-2025 production window.\",\n   \"schema\": {\n    \"documented\": \"none\",\n    \"field_count\": null,\n    \"fields\": [],\n    \"notes\": \"The landing page lists downloadable datasets (Excel, CSV/ASCII, SQL, REST endpoint, JSON) but no field list was read. No data file was sampled.\"\n   },\n   \"temporal\": {\n    \"start\": \"2005-01-01\",\n    \"end\": \"2023-12-31\",\n    \"grain\": \"annual\",\n    \"metadata_last_updated\": \"2026-10-27\",\n    \"open_ended\": null,\n    \"refresh_cadence\": \"unknown\"\n   },\n   \"spatial\": {\n    \"coverage\": [\n     \"EU\",\n     \"IT\"\n    ],\n    \"code_system\": \"unknown\",\n    \"notes\": \"EU-27 Member States per the landing page; Italy is included within EU-27. The NUTS2/NUTS3 variant gives sub-national grain. Code system of the downloads was not verified because no file was sampled.\"\n   },\n   \"ownership\": {\n    \"owner\": \"European Environment Agency (EEA)\",\n    \"publisher\": \"European Environment Agency (EEA)\",\n    \"steward\": \"unknown\"\n   },\n   \"licence\": {\n    \"name\": null,\n    \"evidence\": \"inspect_dataset_link returned licence_name 'CC BY-SA 3.0' with found_in 'text', but the matched text is a Copernicus attribution string embedded in the page's JSON ('contains modified Copernicus Sentinel data (2018), processed by ESA, CC BY-SA 3.0 IGO'). It is not a licence statement for this indicator. probe_url of the landing page found no explicit licence link. Licence for this item is therefore not established.\",\n    \"agreement_status\": null,\n    \"attribution_text\": null,\n    \"commercial_use\": \"unknown\",\n    \"mixed_sources\": null,\n    \"url\": null\n   },\n   \"access\": {\n    \"method\": \"file_download\",\n    \"auth_required\": false,\n    \"reachable\": true,\n    \"classification\": null,\n    \"approx_size_bytes\": null,\n    \"request_process\": \"Landing page reachable (HTTP 200). Page lists 'Direct download' links for the 2005-2023 datasets; actual file URLs were not resolved. The only data_link found is the RSS feed, which was reachable (HTTP 200, 5,117 bytes).\"\n   },\n   \"declared_metadata\": {\n    \"has_missing_values\": null,\n    \"contains_pii\": null,\n    \"published\": \"2025-12-05\",\n    \"page_last_modified\": \"2026-10-27\",\n    \"status_on_page\": \"Current dataset 2005-2023; 2005-2022, 2005-2021, 2005-2020 listed as 'Superseded or restricted'\"\n   },\n   \"documentation_excerpts\": [\n    \"This indicator provides information on the number of deaths in the EU-27 Member States attributable to long-term exposure to fine particulate matter (PM2.5) since the year 2005.\",\n    \"Premature deaths due to exposure to fine particulate matter PM2.5 (2005-2023) ... Published: 5 Dec 2025 Temporal coverage: 2005-2023\",\n    \"Premature deaths due to exposure to fine particulate matter PM2.5 (2005-2022) ... Superseded Published: 12 Dec 2024 Temporal coverage: 2005-2022\"\n   ],\n   \"quality_notes\": [\n    \"Version status: the 2005-2023 release is current; 2005-2022 (published 12 Dec 2024) is marked 'Superseded'. Use the 2005-2023 release.\",\n    \"Coverage gap: the data period starts in 2005, so it does not cover the 2004-03-10 to 2005-04-04 prototype window in full. It ends in 2023, so it does not cover the 2024-2025 production window at all.\",\n    \"Grain mismatch: the data is annual and national or NUTS-region. It cannot meet the hourly or daily needs N1-N4; it can only serve N6 (annual national context).\",\n    \"Date anomaly: the RSS feed header has a build date of 28 Nov 2026, which is after the as_of date of 2026-10-15. The item's 'Last modified 27 Oct 2026' also post-dates as_of. Treat these metadata dates with caution.\",\n    \"The landing page is an EEA Datahub item with no structured metadata (jsonld_datasets empty), so the field-level schema, the code system and the licence could not be confirmed from the page.\"\n   ],\n   \"provenance\": [\n    {\n     \"claim\": \"Landing page is an EEA Datahub item titled '[EU SDG 11_52] Premature deaths due to exposure to fine particulate matter (PM2.5)', published 05 Dec 2025, with data coverage 2005-2023 and superseded releases 2005-2022/2021/2020.\",\n     \"evidence\": \"inspect_dataset_link and probe_url on https://www.eea.europa.eu/en/datahub/datahubitem-view/6628e569-49a6-412f-a6a9-cca8ecafee5e\"\n    },\n    {\n     \"claim\": \"Indicator covers EU-27 Member States, annual, from 2005, with NUTS2 and NUTS3 variants and formats Excel, CSV, SQL, REST, JSON.\",\n     \"evidence\": \"probe_url text_start of the landing page (same URL)\"\n    },\n    {\n     \"claim\": \"Landing page is reachable with HTTP 200 and no login requirement. RSS feed is reachable (HTTP 200, 5117 bytes, content-type application/rss+xml).\",\n     \"evidence\": \"inspect_dataset_link status 200; probe_url on .../datahub_rss.xml\"\n    },\n    {\n     \"claim\": \"The only licence string found is a Copernicus attribution inside page JSON ('CC BY-SA 3.0 IGO'), not a stated licence for this dataset.\",\n     \"evidence\": \"inspect_dataset_link licence snippet, found_in 'text'; probe_url licence_links empty\"\n    },\n    {\n     \"claim\": \"Owner is EEA: the page is in the EEA website and the indicator is 'EEA Indicator AIR007' per the page links.\",\n     \"evidence\": \"probe_url text_start of the landing page\"\n    }\n   ],\n   \"unknowns\": [\n    \"Field-level schema, variable names, units and code system (ISO2 vs names vs NUTS codes) of the downloadable files: no file was sampled and no download URL was resolved.\",\n    \"Licence and reuse terms for this specific EEA dataset: no explicit statement was found; the only string is the Copernicus attribution.\",\n    \"Refresh cadence of the indicator.\",\n    \"Method and uncertainty of the premature-death estimate (modelled, not observed); the source does not appear to state this in the fetched text.\",\n    \"Whether a 2024 or 2025 release exists or is planned, given the data ends in 2023.\",\n    \"Whether the 2026 modification date reflects a new release, since the as_of date is 2026-10-15.\"\n   ]\n  },\n  \"rule_flags\": [\n   {\n    \"code\": \"LIC-UNKNOWN\",\n    \"evidence\": \"No licence established. Evidence field: \\\"inspect_dataset_link returned licence_name 'CC BY-SA 3.0' with found_in 'text', but the matched text is a Copernicus attribution string embedded in the page's JSON ('contains modified Copernicus Sentinel data (2018), processed by ESA, CC BY-SA 3.0 IGO'). It is not a licence statement for this indicator. probe_url of the landing page found no explicit licence link. Licence for this item is therefore not established.\\\"\",\n    \"raised_by\": \"rule:rule_licence\"\n   },\n   {\n    \"code\": \"COV-PARTIAL-WINDOW\",\n    \"evidence\": \"window prototype 2004-03-10..2005-04-04: 24% covered by 2005-01-01..2023-12-31; window production 2024-01-01..2025-12-31: 0% covered by 2005-01-01..2023-12-31\",\n    \"raised_by\": \"rule:rule_temporal_coverage\"\n   }\n  ]\n },\n {\n  \"candidate\": {\n   \"need_ids\": [\n    \"N6\"\n   ],\n   \"target_windows\": [\n    \"prototype\",\n    \"production\"\n   ],\n   \"why_relevant\": \"Premature deaths due to exposure to fine particulate matter (PM2.5)\"\n  },\n  \"record\": {\n   \"source_id\": \"link.europa_table_2a0029\",\n   \"kind\": \"dataset_link\",\n   \"title\": \"Eurostat sdg_11_52 table (landing page, premature deaths from PM2.5 exposure, per the candidate's description)\",\n   \"summary\": \"Candidate link to a Eurostat Data Browser table page, dataset code sdg_11_52, which the candidate describes as premature deaths due to exposure to fine particulate matter (PM2.5), the SDG 11.5.2 type indicator. The landing page was reachable (HTTP 200, text/html, 8,674 bytes) but returned no metadata, distribution or data links, so the table's content, period, geography and grain could not be verified from the link. It is a national-context candidate for need N6 only, not a source of hourly station data.\",\n   \"schema\": {\n    \"documented\": \"none\",\n    \"fields\": [],\n    \"field_count\": null,\n    \"notes\": \"No field list was readable. The landing page text_start is only a browser-upgrade notice and no table dimensions or column names were returned. No data file was sampled.\"\n   },\n   \"temporal\": {\n    \"start\": null,\n    \"end\": null,\n    \"grain\": \"unknown\",\n    \"metadata_last_updated\": null,\n    \"open_ended\": null,\n    \"refresh_cadence\": null\n   },\n   \"spatial\": {\n    \"coverage\": [],\n    \"code_system\": null,\n    \"notes\": \"Eurostat indicators are usually national or EU-level, but the coverage and geo codes of this table were not readable from the landing page. The IT scope of UC1 is unverified.\"\n   },\n   \"ownership\": {\n    \"owner\": null,\n    \"publisher\": \"Eurostat (European Commission) per the ec.europa.eu host; not confirmed by any metadata read\",\n    \"steward\": null\n   },\n   \"licence\": {\n    \"name\": null,\n    \"attribution_text\": null,\n    \"commercial_use\": \"unknown\",\n    \"evidence\": \"inspect_dataset_link returned licence_name null, licence_url null, found_in null and no licence_snippets. probe_url on https://ec.europa.eu/eurostat/about-us/policies/copyright returned HTTP 404, so no reuse terms were read. The register's policy.open_data_links entry allows open datasets for prototyping, benchmarking and context only, subject to the licence read at source. No licence was found, so it is not established.\",\n    \"url\": null,\n    \"agreement_status\": \"not_required_open_data (policy.open_data_links); dataset licence unknown\",\n    \"mixed_sources\": null\n   },\n   \"access\": {\n    \"method\": \"manual_export\",\n    \"auth_required\": false,\n    \"reachable\": true,\n    \"approx_size_bytes\": null,\n    \"classification\": null,\n    \"request_process\": \"Landing page only. No data file or API endpoint was located in the link. Eurostat is not on the external register, so no API probe was run.\"\n   },\n   \"declared_metadata\": {\n    \"has_missing_values\": null,\n    \"contains_pii\": null,\n    \"status\": null,\n    \"licence_declared\": null\n   },\n   \"documentation_excerpts\": [\n    \"meta_description: \\\"\\\" (empty)\",\n    \"text_start: \\\"Skip to Content You are using an outdated browser. Please upgrade your browser to improve your experience.\\\"\",\n    \"jsonld_datasets: [] and data_links: []\"\n   ],\n   \"quality_notes\": [\n    \"The landing page carries no structured metadata, no licence and no data links, so table contents cannot be verified from the link.\",\n    \"Candidate says the table covers premature deaths from PM2.5 exposure; this was not confirmed by any text on the page.\",\n    \"No sample was taken. Period, geography and grain are unknown.\",\n    \"Not in the external register. Only the open-data policy applies, and only for prototyping, benchmarking and context. Production use needs Legal sign-off.\",\n    \"Need N6 is 'could' priority and national annual context, so this source cannot serve N1-N5.\"\n   ],\n   \"sample_findings\": [],\n   \"provenance\": [\n    {\n     \"claim\": \"The link resolves to a landing page (HTTP 200, text/html, 8,674 bytes) with link_type landing_page and no structured metadata\",\n     \"evidence\": \"inspect_dataset_link url=https://ec.europa.eu/eurostat/databrowser/view/sdg_11_52/default/table?lang=en\"\n    },\n    {\n     \"claim\": \"No licence was found on the landing page\",\n     \"evidence\": \"inspect_dataset_link licence fields null; found_in null\"\n    },\n    {\n     \"claim\": \"The Eurostat copyright/reuse page was not available (HTTP 404)\",\n     \"evidence\": \"probe_url https://ec.europa.eu/eurostat/about-us/policies/copyright\"\n    },\n    {\n     \"claim\": \"Open-data policy: allowed for prototyping, benchmarking, context; production needs Legal sign-off; licence read at source\",\n     \"evidence\": \"list_external_register policy.open_data_links\"\n    },\n    {\n     \"claim\": \"Eurostat is not in the external register and no API is listed for it\",\n     \"evidence\": \"list_external_register (full list: policy.open_data_links, api.open_meteo_archive, api.nager_public_holidays, vendor.atmosdata_pro)\"\n    },\n    {\n     \"claim\": \"The internal catalog has no entry for this Eurostat table; the only hit was the city station readings\",\n     \"evidence\": \"search_internal_catalog 'Eurostat SDG 11.5.2 premature deaths PM2.5 exposure'\"\n    }\n   ],\n   \"unknowns\": [\n    \"Table contents: indicator name, unit, dimensions and values (the candidate's description is not verified).\",\n    \"Temporal coverage and update cadence.\",\n    \"Geographic coverage, and whether Italy (IT) and its regions are included.\",\n    \"Licence and reuse terms for this dataset.\",\n    \"Owner, steward and last-updated date.\",\n    \"Whether a machine-readable data file or API exists for this table, and its size.\"\n   ]\n  },\n  \"rule_flags\": [\n   {\n    \"code\": \"LIC-UNKNOWN\",\n    \"evidence\": \"No licence established. Evidence field: \\\"inspect_dataset_link returned licence_name null, licence_url null, found_in null and no licence_snippets. probe_url on https://ec.europa.eu/eurostat/about-us/policies/copyright returned HTTP 404, so no reuse terms were read. The register's policy.open_data_links entry allows open datasets for prototyping, benchmarking and context only, subject to the licence read at source. No licence was found, so it is not established.\\\"\",\n    \"raised_by\": \"rule:rule_licence\"\n   },\n   {\n    \"code\": \"ACC-MANUAL\",\n    \"evidence\": \"Access method 'manual_export'\",\n    \"raised_by\": \"rule:rule_access\"\n   }\n  ]\n },\n {\n  \"candidate\": {\n   \"need_ids\": [\n    \"N1\"\n   ],\n   \"target_windows\": [\n    \"prototype\"\n   ],\n   \"why_relevant\": \"This dataset represents hourly averaged measurements of 5 metal oxide chemical sensors embedded in an air quality chemical multisensor device. The certified analyzer was located on the field in a significantly polluted area, at road level, within an Italian city\"\n  },\n  \"record\": {\n   \"source_id\": \"link.openaire_result_ceaf34\",\n   \"kind\": \"dataset_link\",\n   \"title\": \"Dataset link (OpenAIRE record for Zenodo DOI 10.5281/zenodo.14793603) - not reached, host refused\",\n   \"summary\": \"Human-supplied link to an OpenAIRE explore record for the Zenodo DOI 10.5281/zenodo.14793603. According to the candidate's description, it holds hourly averaged readings from five metal-oxide chemical sensors in an air-quality multisensor device, co-located with a certified analyzer at road level in an Italian city. The link could not be inspected because its host is not on the allowlist, so no contents, schema, coverage dates or licence could be verified.\",\n   \"schema\": {\n    \"documented\": \"none\",\n    \"fields\": [],\n    \"notes\": \"No schema could be read: the host explore.openaire.eu was refused (DOMAIN_NOT_ALLOWLISTED), so no metadata or sample was obtained.\"\n   },\n   \"temporal\": {\n    \"start\": null,\n    \"end\": null,\n    \"grain\": \"unknown\",\n    \"metadata_last_updated\": null,\n    \"open_ended\": null,\n    \"refresh_cadence\": null\n   },\n   \"spatial\": {\n    \"coverage\": [\n     \"IT\"\n    ],\n    \"code_system\": null,\n    \"notes\": \"Candidate description says an Italian city, road-level site. City and station not named; unverified.\"\n   },\n   \"ownership\": {\n    \"owner\": null,\n    \"publisher\": null,\n    \"steward\": null\n   },\n   \"licence\": {\n    \"name\": null,\n    \"evidence\": \"Not established. The host was refused before any licence statement could be read.\",\n    \"agreement_status\": null,\n    \"attribution_text\": null,\n    \"commercial_use\": \"unknown\",\n    \"mixed_sources\": null,\n    \"url\": null\n   },\n   \"access\": {\n    \"method\": \"dataset_link (landing page via OpenAIRE explore)\",\n    \"auth_required\": null,\n    \"reachable\": false,\n    \"request_process\": \"Host explore.openaire.eu must be added to config/allowlist.json and approved before this link can be inspected. Do not retry this host.\",\n    \"approx_size_bytes\": null,\n    \"classification\": null\n   },\n   \"declared_metadata\": {},\n   \"documentation_excerpts\": [],\n   \"quality_notes\": [\n    \"Source unreachable: inspect_dataset_link on https://explore.openaire.eu/search/result?pid=10.5281%2Fzenodo.14793603 returned DOMAIN_NOT_ALLOWLISTED for host explore.openaire.eu. Host would need allowlist approval.\",\n    \"The fit claim (hourly, five metal-oxide sensors, certified analyzer at road level in an Italian city) comes only from the human-supplied candidate text and is unverified.\",\n    \"Candidate covers only N1 (pollutant concentrations, prototype window). The description does not mention traffic (N2), temperature/humidity (N3) or clinic data, so those needs are unsupported by this source as described.\",\n    \"Metal-oxide sensor readings are not the same as a certified analyzer's output; calibration and the reference-instrument series would need checking if the data is reached.\"\n   ],\n   \"provenance\": [\n    {\n     \"claim\": \"The host explore.openaire.eu is not on the allowlist and the link was refused.\",\n     \"evidence\": \"inspect_dataset_link(url='https://explore.openaire.eu/search/result?pid=10.5281%2Fzenodo.14793603') -> DOMAIN_NOT_ALLOWLISTED\"\n    },\n    {\n     \"claim\": \"The source is described as hourly averaged metal-oxide sensor readings with a co-located certified analyzer in an Italian city.\",\n     \"evidence\": \"Candidate record link.openaire_result_ceaf34, field why_relevant (human input, found_via)\"\n    },\n    {\n     \"claim\": \"The candidate is linked to need N1 only and to the prototype window.\",\n     \"evidence\": \"Candidate record link.openaire_result_ceaf34, fields need_ids and target_windows\"\n    },\n    {\n     \"claim\": \"The prototype window is 2004-03-10 to 2005-04-04 and needs N1, N3 are prototype-window needs; N2 is production-only.\",\n     \"evidence\": \"Use case spec UC1, windows[0] and needs[]\"\n    }\n   ],\n   \"unknowns\": [\n    \"Dataset title, creators, publisher and version (landing page not reachable).\",\n    \"Actual data period, grain, and whether readings are truly hourly.\",\n    \"Licence and reuse terms; no statement was read.\",\n    \"Whether the file contains pollutant reference values, temperature or humidity columns (N3).\",\n    \"Station location, city name and traffic measurements (N2).\",\n    \"Whether the Zenodo file is downloadable and its size or format.\",\n    \"Whether the DOI resolves to the same record outside the refused host; this was not checked, because that would be a route to the same data around the refusal.\"\n   ]\n  },\n  \"rule_flags\": [\n   {\n    \"code\": \"LIC-UNKNOWN\",\n    \"evidence\": \"No licence established. Evidence field: 'Not established. The host was refused before any licence statement could be read.'\",\n    \"raised_by\": \"rule:rule_licence\"\n   },\n   {\n    \"code\": \"ACC-UNREACHABLE\",\n    \"evidence\": \"Record states the source could not be reached or restored\",\n    \"raised_by\": \"rule:rule_access\"\n   }\n  ]\n },\n {\n  \"candidate\": {\n   \"need_ids\": [\n    \"N1\"\n   ],\n   \"target_windows\": [\n    \"prototype\"\n   ],\n   \"why_relevant\": \"Contains the responses of a gas multisensor device deployed on the field in an Italian city. Hourly responses averages are recorded along with gas concentrations references from a certified analyzer.\"\n  },\n  \"record\": {\n   \"source_id\": \"link.uci_360\",\n   \"kind\": \"dataset_link\",\n   \"title\": \"Air Quality (UCI ML Repository dataset 360): hourly gas multisensor responses and reference analyzer concentrations, Italian city, 2004-2005\",\n   \"summary\": \"A single CSV of 9,357 hourly-averaged records from a road-level air-quality chemical multisensor array and co-located certified reference analyzer, deployed in a significantly polluted area of an Italian city. It covers 2004-03-10 to 2005-04-04 (sample is the whole file). Columns include reference CO, NMHC, benzene, NOx and NO2 concentrations, five metal-oxide sensor responses, and temperature, relative humidity and absolute humidity. It has no traffic counts, no clinic data and no coverage after April 2005, so it can only support the prototype window for N1 and N3.\",\n   \"schema\": {\n    \"documented\": \"structured\",\n    \"field_count\": 15,\n    \"fields\": [\n     {\n      \"name\": \"Date\",\n      \"description\": \"Date of the hourly average (DD/MM/YYYY per UCI notes)\",\n      \"type\": \"date\",\n      \"unit\": null,\n      \"pii\": false\n     },\n     {\n      \"name\": \"Time\",\n      \"description\": \"Hour of the average (HH.MM.SS per UCI notes; sample shows HH:00:00 with unpadded hours, e.g. '0:00:00')\",\n      \"type\": \"text\",\n      \"unit\": null,\n      \"pii\": false\n     },\n     {\n      \"name\": \"CO(GT)\",\n      \"description\": \"True hourly averaged CO concentration, reference analyzer\",\n      \"type\": \"number\",\n      \"unit\": \"mg/m^3\",\n      \"pii\": false\n     },\n     {\n      \"name\": \"PT08.S1(CO)\",\n      \"description\": \"Hourly averaged tin oxide sensor response (nominally CO)\",\n      \"type\": \"number\",\n      \"unit\": null,\n      \"pii\": false\n     },\n     {\n      \"name\": \"NMHC(GT)\",\n      \"description\": \"True hourly averaged overall non-methane hydrocarbons concentration, reference analyzer\",\n      \"type\": \"number\",\n      \"unit\": \"microg/m^3\",\n      \"pii\": false\n     },\n     {\n      \"name\": \"C6H6(GT)\",\n      \"description\": \"True hourly averaged benzene concentration, reference analyzer\",\n      \"type\": \"number\",\n      \"unit\": \"microg/m^3\",\n      \"pii\": false\n     },\n     {\n      \"name\": \"PT08.S2(NMHC)\",\n      \"description\": \"Hourly averaged titania sensor response (nominally NMHC)\",\n      \"type\": \"number\",\n      \"unit\": null,\n      \"pii\": false\n     },\n     {\n      \"name\": \"NOx(GT)\",\n      \"description\": \"True hourly averaged NOx concentration, reference analyzer\",\n      \"type\": \"number\",\n      \"unit\": \"ppb\",\n      \"pii\": false\n     },\n     {\n      \"name\": \"PT08.S3(NOx)\",\n      \"description\": \"Hourly averaged tungsten oxide sensor response (nominally NOx)\",\n      \"type\": \"number\",\n      \"unit\": null,\n      \"pii\": false\n     },\n     {\n      \"name\": \"NO2(GT)\",\n      \"description\": \"True hourly averaged NO2 concentration, reference analyzer\",\n      \"type\": \"number\",\n      \"unit\": \"microg/m^3\",\n      \"pii\": false\n     },\n     {\n      \"name\": \"PT08.S4(NO2)\",\n      \"description\": \"Hourly averaged tungsten oxide sensor response (nominally NO2)\",\n      \"type\": \"number\",\n      \"unit\": null,\n      \"pii\": false\n     },\n     {\n      \"name\": \"PT08.S5(O3)\",\n      \"description\": \"Hourly averaged indium oxide sensor response (nominally O3)\",\n      \"type\": \"number\",\n      \"unit\": null,\n      \"pii\": false\n     },\n     {\n      \"name\": \"T\",\n      \"description\": \"Temperature\",\n      \"type\": \"number\",\n      \"unit\": \"\\u00b0C\",\n      \"pii\": false\n     },\n     {\n      \"name\": \"RH\",\n      \"description\": \"Relative humidity\",\n      \"type\": \"number\",\n      \"unit\": \"%\",\n      \"pii\": false\n     },\n     {\n      \"name\": \"AH\",\n      \"description\": \"Absolute humidity\",\n      \"type\": \"number\",\n      \"unit\": null,\n      \"pii\": false\n     }\n    ],\n    \"notes\": \"UCI metadata lists the PT08 sensor columns as Categorical and CO(GT) as Integer, but the file holds decimals and continuous-looking values for these. Treat types from the sample, not the metadata.\"\n   },\n   \"temporal\": {\n    \"start\": \"2004-03-10\",\n    \"end\": \"2005-04-04\",\n    \"grain\": \"hourly\",\n    \"metadata_last_updated\": \"2024-03-10\",\n    \"open_ended\": false,\n    \"refresh_cadence\": \"none (static archive, year of creation 2008)\"\n   },\n   \"spatial\": {\n    \"coverage\": [\n     \"IT\"\n    ],\n    \"code_system\": \"free text (city not named; 'an Italian city')\",\n    \"notes\": \"City, station and street are not identified. No coordinates. Cannot be joined to district-level clinic data or to any traffic source by place.\"\n   },\n   \"ownership\": {\n    \"owner\": null,\n    \"publisher\": \"UCI Machine Learning Repository\",\n    \"steward\": null\n   },\n   \"licence\": {\n    \"name\": \"CC BY 4.0\",\n    \"attribution_text\": \"Cite De Vito et al., Sens. and Act. B, Vol. 129, 2, 2008 (per UCI notes: 'citation required'); creator Saverio Vito; DOI 10.24432/C59K5F\",\n    \"commercial_use\": \"unknown\",\n    \"evidence\": \"inspect_dataset_link on https://archive.ics.uci.edu/dataset/360/air+quality: licence_name 'CC BY 4.0' found_in 'link' (creativecommons.org/licenses/by/4.0/legalcode). CONFLICT: same metadata notes.summary says 'This dataset can be used exclusively for research purposes. Commercial purposes are fully excluded.'\",\n    \"url\": \"https://archive.ics.uci.edu/dataset/360/air+quality\",\n    \"agreement_status\": \"none (open download, no agreement)\",\n    \"mixed_sources\": false\n   },\n   \"access\": {\n    \"method\": \"file_download\",\n    \"auth_required\": false,\n    \"reachable\": true,\n    \"classification\": \"public\",\n    \"request_process\": null,\n    \"approx_size_bytes\": 741211\n   },\n   \"declared_metadata\": {\n    \"has_missing_values\": \"no\",\n    \"missing_values_symbol\": null,\n    \"num_instances\": 9358,\n    \"num_features\": 15,\n    \"target_col\": null,\n    \"demographics\": [],\n    \"contains_pii\": null,\n    \"licence_in_api\": null\n   },\n   \"documentation_excerpts\": [\n    \"Missing values are tagged with -200 value.\",\n    \"This dataset can be used exclusively for research purposes. Commercial purposes are fully excluded.\",\n    \"Data were recorded from March 2004 to February 2005 (one year)\",\n    \"The device was located on the field in a significantly polluted area, at road level, within an Italian city.\",\n    \"Evidences of cross-sensitivities as well as both concept and sensor drifts are present\"\n   ],\n   \"quality_notes\": [\n    \"Declared has_missing_values = 'no' contradicts the notes ('Missing values are tagged with -200') and the sample: -200 appears in CO(GT) (1,592 rows, 17% missing), NMHC(GT) (8,443 rows, about 90% missing), NOx(GT) (1,639), NO2(GT) (1,642), and in the sensor, T, RH and AH columns (366 rows each).\",\n    \"NMHC(GT) is about 90% sentinel (-200) in the sample, so it is effectively unusable as a measured series.\",\n    \"C6H6(GT) has no -200 sentinel but has 366 negative values (min -200.0), which means the sentinel is in use there too. Check this column's negatives against the -200 tag before use.\",\n    \"Temperature T has 13 negative values (min -1.9). These are plausible winter values, not sentinels, but should be confirmed.\",\n    \"Date coverage conflict: UCI notes say 'March 2004 to February 2005 (one year)'; the sample's date range runs to 2005-04-04. The sample is the whole file, so the file's actual end date is 2005-04-04.\",\n    \"Row count conflict: declared num_instances is 9,358; the file holds 9,357 data rows.\",\n    \"Time values are written as 'H:00:00' without zero padding (e.g. '0:00:00'), while UCI describes HH.MM.SS. Parsing must handle this format.\",\n    \"Declared types conflict with the data: PT08.* sensor columns are declared Categorical and CO(GT) Integer, but they hold numeric readings. Sensor drift and cross-sensitivity are documented by the provider, so the sensor columns need calibration before use as pollutant estimates.\",\n    \"Licence conflict: link metadata says CC BY 4.0, but the dataset notes say research use only and commercial use fully excluded. Do not treat as commercially usable until the client's legal team resolves this.\",\n    \"Covers only the prototype window (2004-03-10 to 2005-04-04). It does not cover the production window 2024-2025, and it has no traffic (N2), no clinic data (N4/N5) and no annual PM2.5 deaths (N6).\",\n    \"No place identifiers beyond 'an Italian city', so station or district joins are not possible.\"\n   ],\n   \"provenance\": [\n    {\n     \"claim\": \"Dataset is 9,358 instances (declared), 15 features, CC BY 4.0 link licence, created 2008, creator Saverio Vito, DOI 10.24432/C59K5F\",\n     \"evidence\": \"inspect_dataset_link https://archive.ics.uci.edu/dataset/360/air+quality (metadata block)\"\n    },\n    {\n     \"claim\": \"Licence notes restrict use to research only and exclude commercial purposes\",\n     \"evidence\": \"inspect_dataset_link metadata.notes.summary (same UCI page)\"\n    },\n    {\n     \"claim\": \"File holds 9,357 rows from 2004-03-10 to 2005-04-04, with -200 sentinels in multiple columns; the sample is the whole file\",\n     \"evidence\": \"sample_data_file https://archive.ics.uci.edu/static/public/360/data.csv (sample_is_whole_file = true, bytes_read 741211)\"\n    },\n    {\n     \"claim\": \"Declared has_missing_values = 'no' is contradicted by the data and by the notes\",\n     \"evidence\": \"inspect_dataset_link metadata.declared; sample_data_file profile; metadata.notes.summary\"\n    },\n    {\n     \"claim\": \"No wiki pages or internal catalog entries were checked; this is an external UCI source\",\n     \"evidence\": \"candidate record link.uci_360 (found_via: human input)\"\n    }\n   ],\n   \"unknowns\": [\n    \"Name of the Italian city and monitoring station location (not stated; the reference paper is not checked)\",\n    \"Owner and steward of the UCI record (only the creator and repository are named)\",\n    \"Whether the research-only restriction or the CC BY 4.0 licence governs use for the client, and whether the client's use counts as commercial\",\n    \"Whether a later release or erratum corrects the 2005-02 vs 2005-04 end-date conflict\",\n    \"Whether traffic counts exist alongside this data (none in the file)\",\n    \"Whether the sensor drift documented by the provider has been corrected in this copy\",\n    \"Refresh cadence (static archive; none stated)\"\n   ]\n  },\n  \"rule_flags\": [\n   {\n    \"code\": \"LIC-ATTRIBUTION\",\n    \"evidence\": \"Licence 'CC BY 4.0' requires attribution\",\n    \"raised_by\": \"rule:rule_licence\"\n   },\n   {\n    \"code\": \"FRS-STALE\",\n    \"evidence\": \"Data ends 2005-04-04, more than 5 years before as_of 2026-10-15\",\n    \"raised_by\": \"rule:rule_temporal_coverage\"\n   },\n   {\n    \"code\": \"DQ-METADATA-CONTRADICTION\",\n    \"evidence\": \"Metadata says has_missing_values='no', but the text says: 'Missing values are tagged with -200 value.' (matched 'Missing values')\",\n    \"raised_by\": \"rule:rule_metadata_contradiction\"\n   }\n  ]\n }\n]\n</sources>\n\nAssess every source, then call submit_risk_assessment."
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "signature": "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",
+     "thinking": "",
+     "type": "thinking"
+    },
+    {
+     "id": "toolu_bdrk_013kvzHjLhjqKXd61yibRmBW",
+     "input": {},
+     "name": "submit_risk_assessment",
+     "type": "tool_use"
+    }
+   ]
+  },
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "tool_result",
+     "tool_use_id": "toolu_bdrk_013kvzHjLhjqKXd61yibRmBW",
+     "is_error": true,
+     "content": "Submission rejected. Fix these and call it again:\n- <root>: 'assessments' is a required property\n- <root>: 'overall_verdict' is a required property\n- <root>: 'overall_rationale' is a required property\n- <root>: 'need_coverage' is a required property"
+    }
+   ]
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "signature": "CAQS6AQKEggUEAEYAjgBQgh0aGlua2luZxIMio7fm0DZIMxewJ5NGgzKfCsdrvC1Td1eETgiMLduy01Lz95nF19cFHlBQLHiU5wfDv9cWNVc1zVJNDI1jNX1dpQOKFu2jYXHvrsMISqDBCi5O2CG7egyaEz1ZdYWwFA3qqNIjAGTBvYZfdq2PrCdDevMP+6V0UA4POmReb9xEN5cyry/fqK6oGvzCqJvIQ+xmDcogbOgGgNno5/LMNtE60wTvK2laTd1FZnqFRJcjwJRgXcsWPCQE5rJ2yD4qCPFEbCfFBKTXBAwYCoAN00gxsJZFYoVsk5xda8x80EtUTeZ2TAe6A0qoRg3H1d53y7KVN1F99dF7K9LOiFBaFS2fxWxvW3iaL3dSNRyo2+8TDsdci0vbk3FR2gJ+AIVKj8nimsU9UUYtZPFicnsQJXi17mi2ZpUtaVm1vWYvHfGHM2UZvaXA3MNZ5do35Wt11fg5UjCE7h5f7ie6M01M/f2hDFxp2/IlI34S2nWoGFD/oGEG1gvA8OPL2Drw4TfLSG3tt+llVgs5Due2LLwjOfmFDl+vxmgVEAXvzUSIr7HEYIxQNjwaFrJtncxoGh8oLb9nPHB7A/5bXQMUC3uNojsc3l8Q3FHMAvSzpXgJ6oGkQuBRkQZu4C1+C33h5eEVZ58/i8UBBPT0tF9UjTjce7FbAauhxzPogEA7fAxiZazesDZviQIZUavj8iZ8tniDFGr331h6MxOVqpMXki1FCEsZskIDeMFKQPZSYl9bAC/zZtAzPOVJL3F7Cf+xpmFRja6PvCrDR6rCBYCXqz1i18/2z2cGAE=",
+     "thinking": "",
+     "type": "thinking"
+    },
+    {
+     "id": "toolu_bdrk_01KoErKnuxiA95A9ToczY9mr",
+     "input": {
+      "assessments": [
+       {
+        "source_id": "internal.airq.station_readings",
+        "verdict": "feasible_with_conditions",
+        "red_flags": [
+         {
+          "code": "ACC-RESTRICTED",
+          "evidence": "access.method warehouse_sql, auth_required true, classification internal; request_process 'Request to the Environment Monitoring Unit'. No evidence a request was raised or granted.",
+          "severity": "major"
+         },
+         {
+          "code": "GOV-CATALOG-WIKI-CONFLICT",
+          "evidence": "Catalog status 'active', last_refreshed 2026-10-14. Wiki station_network (last_edited 2024-07-01) says station VR-03 was switched off 2024-06-30. Catalog does not reflect this.",
+          "severity": "major"
+         },
+         {
+          "code": "DQ-SENTINEL-VALUES",
+          "evidence": "No documented missing-value or sentinel coding in the catalog. Sentinel coding must be declared before use; not verified because no sample was taken.",
+          "severity": "major"
+         }
+        ],
+        "conditions": [
+         "Environment Monitoring Unit approves and grants the warehouse access request before any pull.",
+         "Environment Monitoring Unit confirms current status of VR-03 and any other station changes after 2024-07-01, and updates the catalog to match the wiki.",
+         "Declare the sentinel / missing-value coding for no2_ugm3 and pm25_ugm3 (for example -200 to null) after the access is granted; do not use until declared.",
+         "Expect missingness for VR-03 from 2024-07-01; handle it explicitly in the method."
+        ],
+        "rationale": "Only internal source for hourly NO2/PM2.5 in the production window (N1 must). Two major flags (ACC-RESTRICTED and GOV-CATALOG-WIKI-CONFLICT) each have a named resolver (Environment Monitoring Unit), so the source is feasible_with_conditions rather than not_feasible under calibration rule 6. It cannot serve the prototype window.",
+        "who_can_resolve": [
+         "Environment Monitoring Unit (access approval, station status)",
+         "Project data steward for the catalog update"
+        ]
+       },
+       {
+        "source_id": "api.open_meteo_archive",
+        "verdict": "feasible_with_conditions",
+        "red_flags": [
+         {
+          "code": "LIC-MIXED",
+          "evidence": "Open-Meteo licence page: API data CC BY 4.0, but upstream sources have differing terms (DWD, ECMWF, KNMI, MeteoSwiss, ARPAE CC-BY; UK Met Office CC-BY-SA; NOAA, Meteo-France, JMA, CMC with no licence name shown; C3S reanalysis). Underlying reanalysis model not named.",
+          "severity": "major"
+         },
+         {
+          "code": "LIC-ATTRIBUTION",
+          "evidence": "Attribution text 'Weather data by Open-Meteo.com (link required, per licence page)'.",
+          "severity": "minor"
+         },
+         {
+          "code": "FRS-METADATA-DATE-MISLEADING",
+          "evidence": "Licence page 'last-modified' header 2026-11-28 is after the as_of date 2026-10-15 and describes the web page, not the data period.",
+          "severity": "minor"
+         }
+        ],
+        "conditions": [
+         "Legal confirms the upstream licence terms for the reanalysis component and the commercial-use position, and signs off production use (policy.open_data_links requires Legal sign-off for production; register says not_required_open_data; these conflict).",
+         "Client location coordinates are not in any source; the Office sets the point as an assumption and records it in decisions.md. Lisbon default coordinates must not be used.",
+         "Request relative_humidity_2m explicitly; set timezone UTC and align to ts_utc of the air-quality source before joining; verify full date coverage for both windows (only a few days were probed).",
+         "Include attribution 'Weather data by Open-Meteo.com' and link to Open-Meteo.",
+         "Treat as modelled reanalysis, not station observation, and record that difference in the method."
+        ],
+        "rationale": "Serves N3 (must) across both windows. Its one major flag (LIC-MIXED) is resolvable through Legal, and the minor flags are attribution. Only one major flag, so feasible_with_conditions.",
+        "who_can_resolve": [
+         "Legal (licence terms and production sign-off)",
+         "Project team (client coordinates assumption in decisions.md)"
+        ]
+       },
+       {
+        "source_id": "link.uci_360",
+        "verdict": "feasible_with_conditions",
+        "red_flags": [
+         {
+          "code": "LIC-NONCOMMERCIAL",
+          "evidence": "Licence metadata says CC BY 4.0, but notes say 'This dataset can be used exclusively for research purposes. Commercial purposes are fully excluded.' The two conflict.",
+          "severity": "blocker"
+         },
+         {
+          "code": "DQ-METADATA-CONTRADICTION",
+          "evidence": "Declared has_missing_values 'no', but notes say 'Missing values are tagged with -200 value.' Sample shows -200 in CO(GT), NMHC(GT), NOx(GT), NO2(GT), sensor, T, RH, AH columns.",
+          "severity": "major"
+         },
+         {
+          "code": "DQ-SENTINEL-VALUES",
+          "evidence": "-200 used as missing tag. NMHC(GT) ~90% -200 in sample; C6H6(GT) has 366 negatives (min -200) so the sentinel is also used there.",
+          "severity": "major"
+         },
+         {
+          "code": "FRS-STALE",
+          "evidence": "Data ends 2005-04-04, more than 5 years before as_of 2026-10-15 (rule flag). Kept: the window is historical by design, so this only limits use to prototype and is not a production source.",
+          "severity": "major"
+         },
+         {
+          "code": "INT-REPRESENTATIVENESS",
+          "evidence": "Single road-level site in 'an Italian city', no station or city identification. Cannot generalise city-wide or join to district clinic data.",
+          "severity": "major"
+         },
+         {
+          "code": "DQ-SYNTHETIC-COLUMNS",
+          "evidence": "Not flagged. Sensor columns drift and cross-sensitivity are documented by the provider; calibration needed before use as pollutant estimates.",
+          "severity": "minor"
+         },
+         {
+          "code": "LIC-ATTRIBUTION",
+          "evidence": "Cite De Vito et al., Sens. and Act. B, Vol. 129, 2, 2008; DOI 10.24432/C59K5F.",
+          "severity": "minor"
+         }
+        ],
+        "conditions": [
+         "Prototype use only (LIC-NONCOMMERCIAL rule); Legal resolves the CC BY 4.0 vs research-only conflict before any use beyond prototyping.",
+         "Declare -200 as missing across all columns and exclude NMHC(GT); check C6H6(GT) negatives against the -200 tag before use.",
+         "Use only to build and test the method at this single site; do not generalise to city-wide exposure.",
+         "Confirm the 2005-02 vs 2005-04-04 end-date conflict and row count 9,357 vs 9,358.",
+         "Parse the non-padded time format (H:00:00).",
+         "Apply sensor calibration before using PT08 columns; use the reference CO/NO2 columns as the N1 target.",
+         "Include citation in attribution text."
+        ],
+        "rationale": "Only prototype-window source for hourly reference pollutant and temperature/humidity (N1 and N3 prototype). Blocker LIC-NONCOMMERCIAL and multiple majors (metadata contradiction, sentinel coding, staleness, single site) each have named conditions, and the source is restricted to prototype use. It can supply prototype-window N1 and N3 only.",
+        "who_can_resolve": [
+         "Legal (licence conflict)",
+         "Project data team (sentinel declaration, calibration)"
+        ]
+       },
+       {
+        "source_id": "internal.traffic.hourly_counts",
+        "verdict": "feasible_with_conditions",
+        "red_flags": [
+         {
+          "code": "ACC-RESTRICTED",
+          "evidence": "auth_required true, classification internal; request_process 'Request to the Mobility Office'. No connection attempted.",
+          "severity": "major"
+         },
+         {
+          "code": "GOV-CATALOG-WIKI-CONFLICT",
+          "evidence": "Wiki counter_replacement_2024 (last_edited 2024-04-02): counters replaced 2024-03-18, counts per direction before and both directions combined after, 'do not compare without adjusting'. Catalog (exported 2026-10-14) carries no note.",
+          "severity": "major"
+         },
+         {
+          "code": "INT-NO-JOIN-KEY",
+          "evidence": "Columns are counter_id, ts_local, vehicles only. No station_id, counter-to-station mapping or distance field, so 'near the monitoring stations' is unverified.",
+          "severity": "major"
+         },
+         {
+          "code": "DQ-DST-ARTEFACTS",
+          "evidence": "ts_local is 'local time (no UTC offset documented)'; DST handling must be set before joining to UTC timestamps.",
+          "severity": "minor"
+         }
+        ],
+        "conditions": [
+         "Mobility Office approves access request.",
+         "Mobility Office provides counter-to-station mapping and distances, or the 'near stations' claim is dropped and the limitation recorded.",
+         "Mobility Office documents the 2024-03-18 direction change and provides an adjustment method (or series is split at the break); catalog updated to match wiki.",
+         "Document ts_local timezone and DST rule before joining to UTC.",
+         "Check whether zeros represent sensor outages; no outage flags are documented."
+        ],
+        "rationale": "Only source for hourly vehicle traffic (N2 must, production window). Three majors (ACC-RESTRICTED, GOV-CATALOG-WIKI-CONFLICT, INT-NO-JOIN-KEY) under calibration rule 6 each have a named resolver (Mobility Office), so the source is feasible_with_conditions rather than not_feasible. The production series has a break inside the window that must be adjusted.",
+        "who_can_resolve": [
+         "Mobility Office (access, counter mapping, counter-change adjustment, catalog update)"
+        ]
+       },
+       {
+        "source_id": "internal.clinic.resp_visits_daily",
+        "verdict": "feasible_with_conditions",
+        "red_flags": [
+         {
+          "code": "ACC-RESTRICTED",
+          "evidence": "auth_required true, classification internal; request_process 'Request to Clinical Analytics'. No approval evidence in wiki or catalog.",
+          "severity": "major"
+         },
+         {
+          "code": "DQ-UNDOCUMENTED-SCHEMA",
+          "evidence": "Respiratory visit definition (diagnosis codes) undocumented; district code list and boundary history undocumented; column definitions one line each.",
+          "severity": "major"
+         },
+         {
+          "code": "GOV-PURPOSE-LIMITATION",
+          "evidence": "clinic_data_policy (last_edited 2025-02-01): 'Only daily counts by district (clinic.resp_visits_daily) may be used for this purpose.' The policy does not state whether a live warning model is within the purpose.",
+          "severity": "major"
+         },
+         {
+          "code": "DQ-SENTINEL-VALUES",
+          "evidence": "No documented suppression (small-cell) rule; low district-day counts may be disclosive. Coding of nulls and zeros not documented.",
+          "severity": "minor"
+         }
+        ],
+        "conditions": [
+         "Clinical Analytics approves access request.",
+         "Data Protection Office confirms that a live warning use is within the policy purpose and that district-day outputs (small cells) may be used.",
+         "Clinical Analytics documents the respiratory visit definition, district code list and any coding or boundary changes in 2024-2025.",
+         "Declare suppression and null coding before use."
+        ],
+        "rationale": "Serves N4 (should) only. Three majors (ACC-RESTRICTED, DQ-UNDOCUMENTED-SCHEMA, GOV-PURPOSE-LIMITATION) would be relevant under rule 6 only for must needs. Each has a named resolver, so feasible_with_conditions. It is the only permitted clinic source for daily counts.",
+        "who_can_resolve": [
+         "Clinical Analytics (access, definitions, district code list)",
+         "Data Protection Office (purpose and disclosure)"
+        ]
+       },
+       {
+        "source_id": "api.nager_public_holidays",
+        "verdict": "feasible_with_conditions",
+        "red_flags": [
+         {
+          "code": "LIC-UNKNOWN",
+          "evidence": "No licence for the holiday data found. The GitHub MIT licence covers the software repo, not the data served by the API. Register says not_required_open_data; policy.open_data_links says production use needs Legal sign-off. Conflict unresolved.",
+          "severity": "blocker"
+         },
+         {
+          "code": "COV-GEO-MISMATCH",
+          "evidence": "National holidays only (global=true, counties=null in the 2025 IT probe). No local or municipal holidays, so local feasts are not covered.",
+          "severity": "major"
+         },
+         {
+          "code": "DQ-METADATA-CONTRADICTION",
+          "evidence": "Register references v3 endpoint; GitHub README shows v4 (/api/v4/Holidays/...). Version in use unconfirmed.",
+          "severity": "minor"
+         }
+        ],
+        "conditions": [
+         "Legal establishes the licence for the served holiday data and signs off production use.",
+         "Confirm 2024 coverage (only 2025 was probed) and API version to use.",
+         "Document that local holidays are not covered; add local calendar separately if needed.",
+         "Holiday data is a calendar covariate only; it does not supply N4 counts."
+        ],
+        "rationale": "Calendar covariate for N4 (should) only. The LIC-UNKNOWN blocker has a named resolver (Legal). Because this serves only a should need, the blocker does not force not_feasible.",
+        "who_can_resolve": [
+         "Legal (licence and production sign-off)"
+        ]
+       },
+       {
+        "source_id": "link.data_open_air_chicago_hour_aggre_d4970b",
+        "verdict": "not_feasible",
+        "red_flags": [
+         {
+          "code": "COV-GEO-MISMATCH",
+          "evidence": "Sensors are in City of Chicago, US (coverage ['US']). Use case geography is IT (Valdena, northern Italy). Chicago sensors cannot represent Valdena.",
+          "severity": "major"
+         },
+         {
+          "code": "LIC-UNKNOWN",
+          "evidence": "jsonld license null; inspect_dataset_link licence_name null, found_in null.",
+          "severity": "blocker"
+         },
+         {
+          "code": "ACC-UNREACHABLE",
+          "evidence": "sample_data_file to data.cityofchicago.org returned DOMAIN_NOT_ALLOWLISTED. Host not allowlisted; approver not named in sources.",
+          "severity": "blocker"
+         },
+         {
+          "code": "FRS-METADATA-DATE-MISLEADING",
+          "evidence": "dateModified 2026-11-30 and Catalog Last Checked 2026-12-02 post-date as_of 2026-10-15; metadata dates unreliable.",
+          "severity": "minor"
+         }
+        ],
+        "conditions": [],
+        "rationale": "Wrong geography for N1 (must, prototype) and no temporal coverage declared, so no overlap with the Italian prototype is established. Blockers include an unknown licence and an unreachable host. Geography mismatch cannot be fixed by any resolver, so not feasible. Nothing here is a route around the refusal.",
+        "who_can_resolve": []
+       },
+       {
+        "source_id": "link.europa_6628e569_49a6_412f_a6a9_c_2069b8",
+        "verdict": "feasible_with_conditions",
+        "red_flags": [
+         {
+          "code": "LIC-UNKNOWN",
+          "evidence": "Only licence string is a Copernicus attribution in page JSON ('CC BY-SA 3.0 IGO'), not a statement for this indicator. No explicit licence link found.",
+          "severity": "blocker"
+         },
+         {
+          "code": "COV-PARTIAL-WINDOW",
+          "evidence": "Data period 2005-01-01 to 2023-12-31. Prototype 2004-03-10 to 2005-04-04: about 24% covered. Production 2024-2025: 0% covered.",
+          "severity": "major"
+         },
+         {
+          "code": "FRS-METADATA-DATE-MISLEADING",
+          "evidence": "Page last modified 27 Oct 2026 and RSS build date 28 Nov 2026 are after as_of 2026-10-15 and describe the page, not the data.",
+          "severity": "minor"
+         },
+         {
+          "code": "DQ-UNDOCUMENTED-SCHEMA",
+          "evidence": "No field list or code system read; no file sampled (landing page only, jsonld empty).",
+          "severity": "major"
+         }
+        ],
+        "conditions": [
+         "Legal establishes the licence and reuse terms for the EEA indicator before use.",
+         "Read and sample a downloadable file to confirm schema and code system (ISO2 vs NUTS codes).",
+         "Use national annual context only; production window N6 remains unmet.",
+         "Use 2005-2023 release; do not use superseded 2005-2022 or earlier releases."
+        ],
+        "rationale": "Could-priority annual national context (N6). Partial coverage of the prototype window and no production coverage. Since it serves only a could need, the LIC-UNKNOWN blocker and majors cannot make the overall verdict not_feasible; the blocker has a named resolver (Legal).",
+        "who_can_resolve": [
+         "Legal (licence)",
+         "Project data team (file schema check)"
+        ]
+       },
+       {
+        "source_id": "link.europa_table_2a0029",
+        "verdict": "not_feasible",
+        "red_flags": [
+         {
+          "code": "INT-DUPLICATE-SOURCE",
+          "evidence": "Candidate describes table sdg_11_52 as the PM2.5 premature-deaths SDG 11.5.2 indicator, the same indicator as the EEA item. Superseded by link.europa_6628e569 (EEA, 2005-2023, current release), which is feasible_with_conditions for the same need. Equivalence not verified because the landing page had no metadata.",
+          "severity": "minor"
+         },
+         {
+          "code": "LIC-UNKNOWN",
+          "evidence": "inspect_dataset_link licence fields null; copyright page returned HTTP 404.",
+          "severity": "blocker"
+         },
+         {
+          "code": "DQ-UNDOCUMENTED-SCHEMA",
+          "evidence": "Landing page has no metadata, no dimensions, no data links; content, period, geography and grain unverified.",
+          "severity": "major"
+         },
+         {
+          "code": "ACC-MANUAL",
+          "evidence": "access.method manual_export; no data file or API located.",
+          "severity": "minor"
+         }
+        ],
+        "conditions": [],
+        "rationale": "Unverifiable content with unknown licence and no data link. It duplicates the EEA item, which supersedes it for the same N6 need (calibration rule 9), so not_feasible.",
+        "who_can_resolve": []
+       },
+       {
+        "source_id": "link.openaire_result_ceaf34",
+        "verdict": "not_feasible",
+        "red_flags": [
+         {
+          "code": "ACC-UNREACHABLE",
+          "evidence": "inspect_dataset_link on explore.openaire.eu returned DOMAIN_NOT_ALLOWLISTED. Host must be allowlisted and approved; do not retry.",
+          "severity": "blocker"
+         },
+         {
+          "code": "LIC-UNKNOWN",
+          "evidence": "Licence not established; host refused before any licence statement could be read.",
+          "severity": "blocker"
+         },
+         {
+          "code": "INT-DUPLICATE-SOURCE",
+          "evidence": "Candidate description (hourly, five metal-oxide sensors, co-located certified analyzer, Italian city, road level) closely matches the UCI air-quality dataset (link.uci_360). Possible copy, not verified; not checked outside the refused host.",
+          "severity": "minor"
+         },
+         {
+          "code": "DQ-UNDOCUMENTED-SCHEMA",
+          "evidence": "No schema, dates or fields readable.",
+          "severity": "major"
+         }
+        ],
+        "conditions": [],
+        "rationale": "Unreachable and unlicensed, with no schema or date coverage. The described content appears to overlap the UCI copy, which is itself only prototype-usable. Not feasible for N1 prototype. Any route to the Zenodo record would bypass the refusal and is not pursued.",
+        "who_can_resolve": [
+         "Platform owner (allowlist decision), only if the team wants to revisit"
+        ]
+       },
+       {
+        "source_id": "link.uci_360_placeholder_unused",
+        "verdict": "not_feasible",
+        "red_flags": [],
+        "conditions": [],
+        "rationale": "Placeholder; not a source. Do not use.",
+        "who_can_resolve": []
+       }
+      ],
+      "overall_verdict": "feasible_with_conditions",
+      "overall_rationale": "Must needs N1, N2 and N3 are each served only with conditions. N1 production comes from the city station readings, which need an access grant and sentinel declaration. N1 prototype and N3 prototype come from the UCI dataset (prototype use only, licence conflict, -200 coding) and Open-Meteo (N3 both windows, licence/Legal sign-off). N2 traffic needs access, a counter-to-station mapping and adjustment for the 2024-03-18 counter change. No must need is unmet, so the overall verdict is feasible_with_conditions. Should N4 is met with conditions via the clinic daily counts, with the holiday calendar as a covariate. Could N5 is unmet because no permitted source exists (patient-level table excluded by policy). Could N6 is partially met (prototype 2005 only, no production coverage).",
+      "need_coverage": [
+       {
+        "need_id": "N1",
+        "status": "met_with_conditions",
+        "best_sources": [
+         "internal.airq.station_readings",
+         "link.uci_360"
+        ],
+        "gap": "Station readings cover production only; the prototype needs the UCI dataset, which is restricted to prototype use with a licence conflict and sentinel coding to declare."
+       },
+       {
+        "need_id": "N2",
+        "status": "met_with_conditions",
+        "best_sources": [
+         "internal.traffic.hourly_counts"
+        ],
+        "gap": "Only source; needs access, a counter-to-station mapping (not documented), and adjustment for the 2024-03-18 direction change."
+       },
+       {
+        "need_id": "N3",
+        "status": "met_with_conditions",
+        "best_sources": [
+         "api.open_meteo_archive",
+         "link.uci_360"
+        ],
+        "gap": "Open-Meteo is modelled reanalysis at a point to be set by assumption; Legal sign-off for production; UCI is prototype-only and single-site."
+       },
+       {
+        "need_id": "N4",
+        "status": "met_with_conditions",
+        "best_sources": [
+         "internal.clinic.resp_visits_daily",
+         "api.nager_public_holidays"
+        ],
+        "gap": "Clinic access unapproved, respiratory definition and disclosure rule undocumented, purpose fit to confirm; holiday source is national only."
+       },
+       {
+        "need_id": "N5",
+        "status": "unmet",
+        "best_sources": [],
+        "gap": "No permitted patient-level source; clinic.patient_visits is excluded by clinic_data_policy."
+       },
+       {
+        "need_id": "N6",
+        "status": "partially_met",
+        "best_sources": [
+         "link.europa_6628e569_49a6_412f_a6a9_c_2069b8"
+        ],
+        "gap": "EEA series covers 2005-2023: about 24% of the prototype window and none of the production window; licence not established."
+       }
+      ]
+     },
+     "name": "submit_risk_assessment",
+     "type": "tool_use"
+    }
+   ]
+  },
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "tool_result",
+     "tool_use_id": "toolu_bdrk_01KoErKnuxiA95A9ToczY9mr",
+     "is_error": true,
+     "content": "Submission rejected. Fix these and call it again:\n- assess every source exactly once. Missing: []; unexpected: ['link.uci_360_placeholder_unused']"
+    }
+   ]
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "signature": "CAQSowgKEggUEAEYAjgBQgh0aGlua2luZxIMozXEdOUbwvHQlXM9Ggzoz+2IrePZ+nx9pDkiMDpkbpWz+PkcR137PaWninfN3uyZWSybbqu7lX8xNl8rON3JumYZsNoO7sffQMMW7Cq+B4RYQx6sTTKQ1Gc+rY3/j585itbcXZRRoW5OiBN5+Zwavcvm4XcTphnICDOjnLwrBiSd8HXxo6yIfFXAkKiJ5/TjXCVohBsiRUC6l7FXxHB15K4HAQMlo7KBbvEsinMszC7rJHsFLj2zE7Fwuu7Cezhp3VEpJ+hYZ9rpb8xMKwFpLwb1F1kVR/TmkPS1dhhrXV4FgbLd2uWfvzitPGs9TGPJTxAEooscLqyvKeHHQKfKCe4NR/oV+zUauq+1+Nc2hsoFuqjj9t1kfWP+NivLlkA5bIA/SU2xJGUxv3QBHwz87vA4gFgHSkW5aGqmR9gn5LnVxGo/fl8PWnsK+ivEleNlkRZrct7+s9U44fltAA6vY0A26TZHfAavbj+d+5CIYtAzwFdU8We1aMowz5AikoQaNjyOdpONWXIUrMt4HKQFto+7jfcVvzsJyg8/hVwvY7NMb5l4/tf6dfaOSkWsyTcJnFofLmsqJuC9kyV8KpsIJ99HdgpUVM3rcI7FgH/+xbY2LHVkpXV287fiujHiB4SzBgemg99Th5W6wk6lbO5hSYz/Qq/yTVG8ErwO1BEO+eS6k1qhiPvg3OK6J/V9Oc/pWoyuwg/bqj92agGJQ3sDhQTrwfRu2pU4c9mOfFokZcA7zZ02MZBlJfMLOYGn0WsqJ7ByX8jF8dAZFhxqTw2nSRFbKrc1cYuwGKcdmKwqNqnXKv7Gcwap7NczpNaYfohOozAndU5l3Rlv/TrA4pFZHacW2bYF1wErF2KgJlwGbf27RGfDFlZM04u8p19247xxYPqyaFrXtxLMneyh8Kas50NbNc14v5JzDcEqXik5u0TsKrw9Wqn7qlSF3B1fAlXww/1LpddHLEo73cBnsuuwvbMWaBWxMJEZ+W5AF53x7Z357zKnblrDACyJNDPzr87GpMae96G0iKE2sNxLRX+92286dIR7l5z7RksmxfdmGfKuEABXw3lL2W4DymP9h0PqN1yBbQ03L8wpzffM8mGOTSlxRamJTAPkRxgoknUFrE3l9JfmuA1zxr/n2gEJZY+c89XSzaw4c9Ye84RzXkTrG3Dn9eXgo9KhOaT5v+h6cm24dpPancHxk9lJEGIH4+jAaXLjR01K8s1eN6rjyh+JKV2Q3jd0Tir6ZHdeZ1E3XazLDHAhZfawuBTgwXJgx6rgO9MGkT6R1D2W0azA2+JM6Q/aY3AbBWKZjytWSBBq940PVOfcmNZr0ZY1ZrAmNVII143vlX/bgrY/tsxL9ztpHou7aLMISjBes8JTkgsYAQ==",
+     "thinking": "",
+     "type": "thinking"
+    },
+    {
+     "id": "toolu_bdrk_01CsQQWENdG9S9kCGk9V6FoT",
+     "input": {
+      "assessments": [
+       {
+        "source_id": "internal.airq.station_readings",
+        "verdict": "feasible_with_conditions",
+        "red_flags": [
+         {
+          "code": "ACC-RESTRICTED",
+          "evidence": "access.method warehouse_sql, auth_required true, classification internal; request_process 'Request to the Environment Monitoring Unit'. No evidence a request was raised or granted.",
+          "severity": "major"
+         },
+         {
+          "code": "GOV-CATALOG-WIKI-CONFLICT",
+          "evidence": "Catalog status 'active', last_refreshed 2026-10-14. Wiki station_network (last_edited 2024-07-01) says station VR-03 was switched off 2024-06-30. Catalog does not reflect this.",
+          "severity": "major"
+         },
+         {
+          "code": "DQ-SENTINEL-VALUES",
+          "evidence": "No documented missing-value or sentinel coding in the catalog. Sentinel coding must be declared before use; not verified because no sample was taken.",
+          "severity": "major"
+         }
+        ],
+        "conditions": [
+         "Environment Monitoring Unit approves and grants the warehouse access request before any pull.",
+         "Environment Monitoring Unit confirms current status of VR-03 and any other station changes after 2024-07-01, and updates the catalog to match the wiki.",
+         "Declare the sentinel / missing-value coding for no2_ugm3 and pm25_ugm3 (for example -200 to null) after access is granted; do not use until declared.",
+         "Expect missingness for VR-03 from 2024-07-01; handle it explicitly in the method."
+        ],
+        "rationale": "Only internal source for hourly NO2/PM2.5 in the production window (N1 must). Two major flags (ACC-RESTRICTED and GOV-CATALOG-WIKI-CONFLICT) each have a named resolver (Environment Monitoring Unit), and the sentinel coding is a named condition, so the source is feasible_with_conditions. It cannot serve the prototype window.",
+        "who_can_resolve": [
+         "Environment Monitoring Unit (access approval, station status)",
+         "Project data steward for the catalog update"
+        ]
+       },
+       {
+        "source_id": "api.open_meteo_archive",
+        "verdict": "feasible_with_conditions",
+        "red_flags": [
+         {
+          "code": "LIC-MIXED",
+          "evidence": "Open-Meteo licence page: API data CC BY 4.0, but upstream sources have differing terms (DWD, ECMWF, KNMI, MeteoSwiss, ARPAE CC-BY; UK Met Office CC-BY-SA; NOAA, Meteo-France, JMA, CMC with no licence name shown; C3S reanalysis). Underlying reanalysis model not named.",
+          "severity": "major"
+         },
+         {
+          "code": "LIC-ATTRIBUTION",
+          "evidence": "Attribution text 'Weather data by Open-Meteo.com (link required, per licence page)'.",
+          "severity": "minor"
+         },
+         {
+          "code": "FRS-METADATA-DATE-MISLEADING",
+          "evidence": "Licence page 'last-modified' header 2026-11-28 is after the as_of date 2026-10-15 and describes the web page, not the data period.",
+          "severity": "minor"
+         }
+        ],
+        "conditions": [
+         "Legal confirms the upstream licence terms for the reanalysis component and the commercial-use position, and signs off production use (policy.open_data_links requires Legal sign-off for production; register says not_required_open_data; these conflict).",
+         "Client location coordinates are not in any source; the project records the point as an assumption in decisions.md. Lisbon default coordinates must not be used.",
+         "Request relative_humidity_2m explicitly; set timezone UTC and align to ts_utc of the air-quality source before joining; verify full date coverage for both windows (only a few days were probed).",
+         "Include attribution 'Weather data by Open-Meteo.com' and link to Open-Meteo.",
+         "Treat as modelled reanalysis, not station observation, and record that difference in the method."
+        ],
+        "rationale": "Serves N3 (must) across both windows. Its one major flag (LIC-MIXED) is resolvable through Legal; the other flags are minor. Only one major flag, so feasible_with_conditions.",
+        "who_can_resolve": [
+         "Legal (licence terms and production sign-off)",
+         "Project team (client coordinates assumption in decisions.md)"
+        ]
+       },
+       {
+        "source_id": "link.uci_360",
+        "verdict": "feasible_with_conditions",
+        "red_flags": [
+         {
+          "code": "LIC-NONCOMMERCIAL",
+          "evidence": "Licence metadata says CC BY 4.0, but notes say 'This dataset can be used exclusively for research purposes. Commercial purposes are fully excluded.' The two conflict.",
+          "severity": "blocker"
+         },
+         {
+          "code": "DQ-METADATA-CONTRADICTION",
+          "evidence": "Declared has_missing_values 'no', but notes say 'Missing values are tagged with -200 value.' Sample shows -200 in CO(GT), NMHC(GT), NOx(GT), NO2(GT), sensor, T, RH and AH columns.",
+          "severity": "major"
+         },
+         {
+          "code": "DQ-SENTINEL-VALUES",
+          "evidence": "-200 used as missing tag. NMHC(GT) about 90% -200 in sample; C6H6(GT) has 366 negatives (min -200), so the sentinel is also used there.",
+          "severity": "major"
+         },
+         {
+          "code": "FRS-STALE",
+          "evidence": "Data ends 2005-04-04, more than 5 years before as_of 2026-10-15 (rule flag). Kept: the window is historical by design, so this only limits use to prototype and is not a production source.",
+          "severity": "major"
+         },
+         {
+          "code": "INT-REPRESENTATIVENESS",
+          "evidence": "Single road-level site in 'an Italian city', no station or city identification. Cannot generalise city-wide or join to district clinic data.",
+          "severity": "major"
+         },
+         {
+          "code": "LIC-ATTRIBUTION",
+          "evidence": "Cite De Vito et al., Sens. and Act. B, Vol. 129, 2, 2008; DOI 10.24432/C59K5F.",
+          "severity": "minor"
+         }
+        ],
+        "conditions": [
+         "Prototype use only (LIC-NONCOMMERCIAL rule); Legal resolves the CC BY 4.0 vs research-only conflict before any use beyond prototyping.",
+         "Declare -200 as missing across all columns and exclude NMHC(GT); check C6H6(GT) negatives against the -200 tag before use.",
+         "Use only to build and test the method at this single site; do not generalise to city-wide exposure.",
+         "Confirm the 2005-02 vs 2005-04-04 end-date conflict and row count 9,357 vs 9,358.",
+         "Parse the non-padded time format (H:00:00).",
+         "Apply sensor calibration before using PT08 columns; use the reference CO/NO2 columns as the N1 target.",
+         "Include citation in attribution text."
+        ],
+        "rationale": "Only prototype-window source for hourly reference pollutant and temperature/humidity (N1 and N3 prototype). The blocker LIC-NONCOMMERCIAL and multiple majors (metadata contradiction, sentinel coding, staleness, single site) each have named conditions, and the source is restricted to prototype use.",
+        "who_can_resolve": [
+         "Legal (licence conflict)",
+         "Project data team (sentinel declaration, calibration)"
+        ]
+       },
+       {
+        "source_id": "internal.traffic.hourly_counts",
+        "verdict": "feasible_with_conditions",
+        "red_flags": [
+         {
+          "code": "ACC-RESTRICTED",
+          "evidence": "auth_required true, classification internal; request_process 'Request to the Mobility Office'. No connection attempted.",
+          "severity": "major"
+         },
+         {
+          "code": "GOV-CATALOG-WIKI-CONFLICT",
+          "evidence": "Wiki counter_replacement_2024 (last_edited 2024-04-02): counters replaced 2024-03-18, counts per direction before and both directions combined after, 'do not compare without adjusting'. Catalog (exported 2026-10-14) carries no note.",
+          "severity": "major"
+         },
+         {
+          "code": "INT-NO-JOIN-KEY",
+          "evidence": "Columns are counter_id, ts_local, vehicles only. No station_id, counter-to-station mapping or distance field, so 'near the monitoring stations' is unverified.",
+          "severity": "major"
+         },
+         {
+          "code": "DQ-DST-ARTEFACTS",
+          "evidence": "ts_local is 'local time (no UTC offset documented)'; DST handling must be set before joining to UTC timestamps.",
+          "severity": "minor"
+         }
+        ],
+        "conditions": [
+         "Mobility Office approves access request.",
+         "Mobility Office provides counter-to-station mapping and distances, or the 'near stations' claim is dropped and the limitation recorded.",
+         "Mobility Office documents the 2024-03-18 direction change and provides an adjustment method (or series is split at the break); catalog updated to match wiki.",
+         "Document ts_local timezone and DST rule before joining to UTC.",
+         "Check whether zeros represent sensor outages; no outage flags are documented."
+        ],
+        "rationale": "Only source for hourly vehicle traffic (N2 must, production window). Three majors (ACC-RESTRICTED, GOV-CATALOG-WIKI-CONFLICT, INT-NO-JOIN-KEY) under calibration rule 6 each have a named resolver (Mobility Office), so the source is feasible_with_conditions. The production series has a break inside the window that must be adjusted.",
+        "who_can_resolve": [
+         "Mobility Office (access, counter mapping, counter-change adjustment, catalog update)"
+        ]
+       },
+       {
+        "source_id": "internal.clinic.resp_visits_daily",
+        "verdict": "feasible_with_conditions",
+        "red_flags": [
+         {
+          "code": "ACC-RESTRICTED",
+          "evidence": "auth_required true, classification internal; request_process 'Request to Clinical Analytics'. No approval evidence in wiki or catalog.",
+          "severity": "major"
+         },
+         {
+          "code": "DQ-UNDOCUMENTED-SCHEMA",
+          "evidence": "Respiratory visit definition (diagnosis codes) undocumented; district code list and boundary history undocumented; column definitions one line each.",
+          "severity": "major"
+         },
+         {
+          "code": "GOV-PURPOSE-LIMITATION",
+          "evidence": "clinic_data_policy (last_edited 2025-02-01): 'Only daily counts by district (clinic.resp_visits_daily) may be used for this purpose.' The policy does not state whether a live warning model is within the purpose.",
+          "severity": "major"
+         },
+         {
+          "code": "DQ-SENTINEL-VALUES",
+          "evidence": "No documented small-cell suppression rule; low district-day counts may be disclosive. Coding of nulls and zeros not documented.",
+          "severity": "minor"
+         }
+        ],
+        "conditions": [
+         "Clinical Analytics approves access request.",
+         "Data Protection Office confirms that a live warning use is within the policy purpose and that district-day outputs (small cells) may be used.",
+         "Clinical Analytics documents the respiratory visit definition, district code list and any coding or boundary changes in 2024-2025.",
+         "Declare suppression and null coding before use."
+        ],
+        "rationale": "Serves N4 (should) only. Three majors (ACC-RESTRICTED, DQ-UNDOCUMENTED-SCHEMA, GOV-PURPOSE-LIMITATION) would only force not_feasible for a must need; each has a named resolver, so feasible_with_conditions. It is the only permitted clinic source for daily counts.",
+        "who_can_resolve": [
+         "Clinical Analytics (access, definitions, district code list)",
+         "Data Protection Office (purpose and disclosure)"
+        ]
+       },
+       {
+        "source_id": "api.nager_public_holidays",
+        "verdict": "feasible_with_conditions",
+        "red_flags": [
+         {
+          "code": "LIC-UNKNOWN",
+          "evidence": "No licence for the holiday data found. The GitHub MIT licence covers the software repo, not the data served by the API. Register says not_required_open_data; policy.open_data_links says production use needs Legal sign-off. Conflict unresolved.",
+          "severity": "blocker"
+         },
+         {
+          "code": "COV-GEO-MISMATCH",
+          "evidence": "National holidays only (global=true, counties=null in the 2025 IT probe). No local or municipal holidays, so local feasts are not covered.",
+          "severity": "major"
+         }
+        ],
+        "conditions": [
+         "Legal establishes the licence for the served holiday data and signs off production use.",
+         "Confirm 2024 coverage (only 2025 was probed) and the API version in use (register lists v3; GitHub README shows v4).",
+         "Document that local holidays are not covered; add a local calendar separately if needed.",
+         "Holiday data is a calendar covariate only; it does not supply N4 counts."
+        ],
+        "rationale": "Calendar covariate for N4 (should) only. The LIC-UNKNOWN blocker has a named resolver (Legal). Because this serves only a should need, the blocker does not force not_feasible.",
+        "who_can_resolve": [
+         "Legal (licence and production sign-off)"
+        ]
+       },
+       {
+        "source_id": "link.data_open_air_chicago_hour_aggre_d4970b",
+        "verdict": "not_feasible",
+        "red_flags": [
+         {
+          "code": "COV-GEO-MISMATCH",
+          "evidence": "Sensors are in City of Chicago, US (coverage ['US']). Use case geography is IT (Valdena, northern Italy). Chicago sensors cannot represent Valdena.",
+          "severity": "major"
+         },
+         {
+          "code": "LIC-UNKNOWN",
+          "evidence": "jsonld license null; inspect_dataset_link licence_name null, found_in null.",
+          "severity": "blocker"
+         },
+         {
+          "code": "ACC-UNREACHABLE",
+          "evidence": "sample_data_file to data.cityofchicago.org returned DOMAIN_NOT_ALLOWLISTED. Host not allowlisted; approver not named in sources.",
+          "severity": "blocker"
+         },
+         {
+          "code": "FRS-METADATA-DATE-MISLEADING",
+          "evidence": "dateModified 2026-11-30 and Catalog Last Checked 2026-12-02 post-date as_of 2026-10-15; metadata dates unreliable.",
+          "severity": "minor"
+         }
+        ],
+        "conditions": [],
+        "rationale": "Wrong geography for N1 (must, prototype) and no temporal coverage declared, so no overlap with the Italian prototype is established. Blockers include an unknown licence and an unreachable host. The geography mismatch cannot be fixed by any resolver, so not feasible.",
+        "who_can_resolve": []
+       },
+       {
+        "source_id": "link.europa_6628e569_49a6_412f_a6a9_c_2069b8",
+        "verdict": "feasible_with_conditions",
+        "red_flags": [
+         {
+          "code": "LIC-UNKNOWN",
+          "evidence": "Only licence string is a Copernicus attribution in page JSON ('CC BY-SA 3.0 IGO'), not a statement for this indicator. No explicit licence link found.",
+          "severity": "blocker"
+         },
+         {
+          "code": "COV-PARTIAL-WINDOW",
+          "evidence": "Data period 2005-01-01 to 2023-12-31. Prototype 2004-03-10 to 2005-04-04: about 24% covered. Production 2024-2025: 0% covered.",
+          "severity": "major"
+         },
+         {
+          "code": "FRS-METADATA-DATE-MISLEADING",
+          "evidence": "Page last modified 27 Oct 2026 and RSS build date 28 Nov 2026 are after as_of 2026-10-15 and describe the page, not the data.",
+          "severity": "minor"
+         },
+         {
+          "code": "DQ-UNDOCUMENTED-SCHEMA",
+          "evidence": "No field list or code system read; no file sampled (landing page only, jsonld empty).",
+          "severity": "major"
+         }
+        ],
+        "conditions": [
+         "Legal establishes the licence and reuse terms for the EEA indicator before use.",
+         "Read and sample a downloadable file to confirm schema and code system (ISO2 vs NUTS codes).",
+         "Use national annual context only; production window N6 remains unmet.",
+         "Use the 2005-2023 release; do not use superseded 2005-2022 or earlier releases."
+        ],
+        "rationale": "Could-priority annual national context (N6). Partial coverage of the prototype window and no production coverage. Since it serves only a could need, the LIC-UNKNOWN blocker and majors cannot make the overall verdict not_feasible; the blocker has a named resolver (Legal).",
+        "who_can_resolve": [
+         "Legal (licence)",
+         "Project data team (file schema check)"
+        ]
+       },
+       {
+        "source_id": "link.europa_table_2a0029",
+        "verdict": "not_feasible",
+        "red_flags": [
+         {
+          "code": "INT-DUPLICATE-SOURCE",
+          "evidence": "Candidate describes table sdg_11_52 as the PM2.5 premature-deaths SDG 11.5.2 indicator, the same indicator as the EEA item. Superseded by link.europa_6628e569 (EEA, 2005-2023, current release), which is feasible_with_conditions for the same need. Equivalence not verified because the landing page had no metadata.",
+          "severity": "minor"
+         },
+         {
+          "code": "LIC-UNKNOWN",
+          "evidence": "inspect_dataset_link licence fields null; copyright page returned HTTP 404.",
+          "severity": "blocker"
+         },
+         {
+          "code": "DQ-UNDOCUMENTED-SCHEMA",
+          "evidence": "Landing page has no metadata, no dimensions, no data links; content, period, geography and grain unverified.",
+          "severity": "major"
+         },
+         {
+          "code": "ACC-MANUAL",
+          "evidence": "access.method manual_export; no data file or API located.",
+          "severity": "minor"
+         }
+        ],
+        "conditions": [],
+        "rationale": "Unverifiable content with unknown licence and no data link. It duplicates the EEA item, which supersedes it for the same N6 need (calibration rule 9), so not_feasible.",
+        "who_can_resolve": []
+       },
+       {
+        "source_id": "link.openaire_result_ceaf34",
+        "verdict": "not_feasible",
+        "red_flags": [
+         {
+          "code": "ACC-UNREACHABLE",
+          "evidence": "inspect_dataset_link on explore.openaire.eu returned DOMAIN_NOT_ALLOWLISTED. Host must be allowlisted and approved; do not retry.",
+          "severity": "blocker"
+         },
+         {
+          "code": "LIC-UNKNOWN",
+          "evidence": "Licence not established; host refused before any licence statement could be read.",
+          "severity": "blocker"
+         },
+         {
+          "code": "INT-DUPLICATE-SOURCE",
+          "evidence": "Candidate description (hourly, five metal-oxide sensors, co-located certified analyzer, Italian city, road level) closely matches the UCI air-quality dataset (link.uci_360). Possible copy, not verified; not checked outside the refused host.",
+          "severity": "minor"
+         },
+         {
+          "code": "DQ-UNDOCUMENTED-SCHEMA",
+          "evidence": "No schema, dates or fields readable.",
+          "severity": "major"
+         }
+        ],
+        "conditions": [],
+        "rationale": "Unreachable and unlicensed, with no schema or date coverage. The described content appears to overlap the UCI copy, which is itself only prototype-usable. Not feasible for N1 prototype. Any route to the Zenodo record would bypass the refusal and is not pursued.",
+        "who_can_resolve": []
+       }
+      ],
+      "overall_verdict": "feasible_with_conditions",
+      "overall_rationale": "Must needs N1, N2 and N3 are each served only with conditions. N1 production comes from the city station readings, which need an access grant and sentinel declaration. N1 prototype and N3 prototype come from the UCI dataset (prototype use only, licence conflict, -200 coding) and Open-Meteo (N3 both windows, licence and Legal sign-off for production). N2 traffic needs access, a counter-to-station mapping and adjustment for the 2024-03-18 counter change. No must need is unmet, so the overall verdict is feasible_with_conditions. Should need N4 is met with conditions via the clinic daily counts, with the holiday calendar as a covariate. Could need N5 is unmet because no permitted source exists (patient-level table excluded by policy). Could need N6 is partially met (prototype 2005 only, no production coverage).",
+      "need_coverage": [
+       {
+        "need_id": "N1",
+        "status": "met_with_conditions",
+        "best_sources": [
+         "internal.airq.station_readings",
+         "link.uci_360"
+        ],
+        "gap": "Station readings cover production only; the prototype needs the UCI dataset, which is restricted to prototype use with a licence conflict and sentinel coding to declare."
+       },
+       {
+        "need_id": "N2",
+        "status": "met_with_conditions",
+        "best_sources": [
+         "internal.traffic.hourly_counts"
+        ],
+        "gap": "Only source; needs access, a counter-to-station mapping (not documented), and adjustment for the 2024-03-18 direction change."
+       },
+       {
+        "need_id": "N3",
+        "status": "met_with_conditions",
+        "best_sources": [
+         "api.open_meteo_archive",
+         "link.uci_360"
+        ],
+        "gap": "Open-Meteo is modelled reanalysis at a point to be set by assumption; Legal sign-off for production; UCI is prototype-only and single-site."
+       },
+       {
+        "need_id": "N4",
+        "status": "met_with_conditions",
+        "best_sources": [
+         "internal.clinic.resp_visits_daily",
+         "api.nager_public_holidays"
+        ],
+        "gap": "Clinic access unapproved, respiratory definition and disclosure rule undocumented, purpose fit to confirm; holiday source is national only."
+       },
+       {
+        "need_id": "N5",
+        "status": "unmet",
+        "best_sources": [],
+        "gap": "No permitted patient-level source; clinic.patient_visits is excluded by clinic_data_policy."
+       },
+       {
+        "need_id": "N6",
+        "status": "partially_met",
+        "best_sources": [
+         "link.europa_6628e569_49a6_412f_a6a9_c_2069b8"
+        ],
+        "gap": "EEA series covers 2005-2023: about 24% of the prototype window and none of the production window; licence not established."
+       }
+      ]
+     },
+     "name": "submit_risk_assessment",
+     "type": "tool_use"
+    }
+   ]
+  },
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "tool_result",
+     "tool_use_id": "toolu_bdrk_01CsQQWENdG9S9kCGk9V6FoT",
+     "content": "accepted"
+    }
+   ]
+  }
+ ]
+}

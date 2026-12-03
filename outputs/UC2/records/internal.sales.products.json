@@ -1,0 +1,122 @@
+{
+  "source_id": "internal.sales.products",
+  "kind": "internal",
+  "title": "Product list (current product codes)",
+  "summary": "Product master for the Valdena Gelato Shop listing current product codes with product names and categories, about 64 rows, static (refreshed on change). It holds only codes in use after the 2024 code change and has no pre-2024 codes or mapping table, so it cannot by itself map old codes to new ones for N2. Matching old to new products would have to use product names, which the wiki says are not always unique.",
+  "schema": {
+    "documented": "structured",
+    "field_count": 3,
+    "fields": [
+      {
+        "name": "product_code",
+        "type": "string",
+        "description": "Current product code",
+        "pii": false
+      },
+      {
+        "name": "product_name",
+        "type": "string",
+        "description": "Product name",
+        "pii": false
+      },
+      {
+        "name": "category",
+        "type": "string",
+        "description": "Product category",
+        "pii": false
+      }
+    ],
+    "notes": "Column types and descriptions from catalog entry internal.sales.products; no data sample was taken."
+  },
+  "temporal": {
+    "start": null,
+    "end": null,
+    "grain": "static",
+    "metadata_last_updated": "2025-03-31",
+    "open_ended": null,
+    "refresh_cadence": "on change"
+  },
+  "spatial": {
+    "coverage": [
+      "IT"
+    ],
+    "code_system": "free-text product names and internal product codes",
+    "notes": "No geography field. Location relevance only through the shop's Italian operations; not stated in the catalog entry."
+  },
+  "ownership": {
+    "owner": "Retail Operations",
+    "publisher": null,
+    "steward": "Named steward recorded in catalog entry (individual not copied here)"
+  },
+  "licence": {
+    "name": "internal",
+    "agreement_status": null,
+    "attribution_text": null,
+    "commercial_use": "not_applicable",
+    "evidence": "Catalog classification 'internal' (internal.sales.products, get_catalog_entry); wiki product_codes_2024 owner Retail Operations",
+    "url": null,
+    "mixed_sources": false
+  },
+  "access": {
+    "method": "warehouse_sql",
+    "auth_required": null,
+    "reachable": null,
+    "classification": "internal",
+    "approx_size_bytes": null,
+    "request_process": "Open to analytics roles (catalog access.request_process). Not probed: no warehouse query was run."
+  },
+  "declared_metadata": {
+    "contains_pii": false,
+    "classification": "internal",
+    "status": "active",
+    "grain": "static",
+    "row_count_approx": 64,
+    "refresh_cadence": "on change",
+    "last_refreshed": "2025-03-31",
+    "temporal_coverage": {
+      "start": null,
+      "end": null
+    }
+  },
+  "documentation_excerpts": [
+    "Current product codes, names and categories. (catalog description)",
+    "`sales.products` lists only the current codes. (wiki product_codes_2024, last_edited 2024-04-02)",
+    "No mapping table exists between the old and new codes. Old and new codes can only be matched by product name, and some names are not unique. (wiki product_codes_2024, last_edited 2024-04-02)"
+  ],
+  "quality_notes": [
+    "Does not satisfy N2 on its own: it holds current codes only, so pre-2024 codes (those ending in 'L', replaced from 2024-04-01 per wiki product_codes_2024) are absent. The wiki states no mapping table exists.",
+    "Name-based matching is unreliable: wiki product_codes_2024 says some product names are not unique.",
+    "Freshness: catalog last_refreshed 2025-03-31 with refresh 'on change'; the wiki (last edited 2024-04-02) does not give a later date. Changes after 2025-03-31 may not be reflected, and the catalog gives no way to confirm this.",
+    "Catalog vs wiki: no conflict found. Catalog says 'Current product codes'; wiki says the same and adds that no mapping exists. Catalog export dated 2026-10-14 while last refresh is 2025-03-31.",
+    "No validity dates: temporal_coverage is null, so it cannot be shown which period each code was valid for.",
+    "Related but separate source: sales.daily_by_product (joins on product_code) is where history sales are recorded; the till migration (wiki till_migration_2024) left no rows 2024-02-05 to 2024-03-10, which should be treated as missing, not zero."
+  ],
+  "sample_findings": [],
+  "provenance": [
+    {
+      "claim": "Catalog entry: product list of current codes, names, categories; owner Retail Operations; status active; classification internal; grain static; refresh on change; last refreshed 2025-03-31; ~64 rows; temporal coverage null.",
+      "evidence": "get_catalog_entry internal.sales.products"
+    },
+    {
+      "claim": "No mapping table exists between old and new codes; codes ending in 'L' replaced from 2024-04-01; names can only be matched and some are not unique; sales.products lists only current codes.",
+      "evidence": "read_wiki_page product_codes_2024 (last_edited 2024-04-02)"
+    },
+    {
+      "claim": "Till system replaced 2024-02-05 to 2024-03-10 with no sales recorded; treat as missing. Daily sales by product have no rows for those days.",
+      "evidence": "read_wiki_page till_migration_2024 (last_edited 2024-03-12)"
+    },
+    {
+      "claim": "Search for code-mapping content returned the wiki page, the product list and the daily sales entry.",
+      "evidence": "search_internal_catalog 'product code mapping 2024 old new codes crosswalk'"
+    }
+  ],
+  "unknowns": [
+    "Whether the warehouse table is currently reachable and what the live row count and columns are (not queried).",
+    "Whether any product code changes occurred after 2025-03-31 (catalog says refresh on change, last refresh 2025-03-31).",
+    "Whether the product names needed for matching are unique in practice; the wiki only says some are not.",
+    "Any later mapping work or a mapping table built outside this source (no such page found in search).",
+    "Exact validity dates of each code.",
+    "Licence beyond internal classification; no formal agreement applies to internal data.",
+    "Whether auth is required for analytics roles beyond the stated 'open to analytics roles'."
+  ]
+}

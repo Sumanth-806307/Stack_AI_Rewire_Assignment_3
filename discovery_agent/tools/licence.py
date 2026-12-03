@@ -4,8 +4,6 @@ from __future__ import annotations
 import json
 import re
 
-from .base import NotImplementedTool
-
 
 def jsonld_datasets(html: str) -> list[dict]:
     """Return every schema.org Dataset object embedded as JSON-LD in a page.
@@ -71,5 +69,106 @@ def summarise_jsonld_dataset(d: dict) -> dict:
 # creativecommons.org / opendatacommons.org / nationalarchives.gov.uk (OGL) / choosealicense.com;
 # then sentences such as "licensed under a Creative Commons Attribution 4.0 International (CC BY 4.0) license".
 # jsonld defaults to jsonld_datasets(html) when None. Never guess: return None values when unsure.
+_CC_CODES = {"by", "by-sa", "by-nd", "by-nc", "by-nc-sa", "by-nc-nd"}
+_CC_URL = re.compile(r"creativecommons\.org/licen[cs]es/([a-z\-]+)/(\d\.\d)", re.I)
+_CC0_URL = re.compile(r"creativecommons\.org/publicdomain/zero/1\.0|choosealicense\.com/licenses/cc0-1\.0", re.I)
+_ODC_URL = re.compile(r"opendatacommons\.org/licen[cs]es/odbl/", re.I)
+_OGL_URL = re.compile(r"nationalarchives\.gov\.uk/doc/open-government-licen[cs]e/version/(\d)", re.I)
+_CHOOSE_URL = re.compile(r"choosealicense\.com/licen[cs]es/(mit|apache-2\.0)/?", re.I)
+_APACHE_URL = re.compile(r"apache\.org/licen[cs]es/LICENSE-2\.0", re.I)
+_CC_NAME = re.compile(r"\bCC[ -]?(BY(?:-(?:NC|SA|ND))*)\s*(\d\.\d)\b", re.I)
+_CC_WORDS = re.compile(
+    r"Creative Commons\s+Attribution(-NonCommercial)?(-ShareAlike|-NoDerivatives)?\s+(\d\.\d)", re.I)
+_OGL_TEXT = re.compile(r"Open Government Licen[cs]e\s+v?(\d)(?:\.\d)?", re.I)
+_UNKNOWN_WORDS = re.compile(r"\b(unknown|unspecified|not specified)\b", re.I)
+_LINK = re.compile(r"""<a\b[^>]*\bhref=["']([^"']+)["'][^>]*>(.*?)</a>""", re.I | re.S)
+
+
+def _clip(text: str, n: int = 400) -> str:
+    return " ".join(text.split())[:n]
+
+
+def _name_from_url(url: str) -> str | None:
+    """Licence name from a licence URL, or None. Only URLs we can name exactly; never a guess."""
+    if _CC0_URL.search(url):
+        return "CC0 1.0"
+    if m := _CC_URL.search(url):
+        codes = m.group(1).lower()
+        return f"CC {codes.upper()} {m.group(2)}" if codes in _CC_CODES else None
+    if _ODC_URL.search(url):
+        return "ODbL 1.0"
+    if m := _OGL_URL.search(url):
+        return f"OGL v{m.group(1)}.0"
+    if m := _CHOOSE_URL.search(url):
+        return "MIT" if m.group(1).lower() == "mit" else "Apache-2.0"
+    if _APACHE_URL.search(url):
+        return "Apache-2.0"
+    return None
+
+
+def _name_from_text(text: str) -> str | None:
+    """Licence name from a licence phrase: the CC abbreviation first, then the spelled-out CC wording."""
+    if m := _CC_NAME.search(text):
+        return f"CC {m.group(1).upper()} {m.group(2)}"
+    if m := _CC_WORDS.search(text):
+        codes = "BY" + ("-NC" if m.group(1) else "") + (
+            "-" + {"-sharealike": "SA", "-noderivatives": "ND"}[m.group(2).lower()] if m.group(2) else "")
+        return f"CC {codes} {m.group(3)}"
+    if m := _OGL_TEXT.search(text):
+        return f"OGL v{m.group(1)}.0"
+    return None
+
+
+def _from_jsonld(jsonld: list[dict]) -> dict | None:
+    for dataset in jsonld:
+        lic = dataset.get("license")
+        if lic is None:
+            continue
+        if isinstance(lic, str):
+            url, name = lic, None
+        elif isinstance(lic, dict):
+            url, name = lic.get("url") or "", lic.get("name") or ""
+        else:
+            continue
+        snippet = _clip(json.dumps(lic, ensure_ascii=False))
+        found = (_name_from_url(url) if url else None) or (_name_from_text(name) if name else None)
+        if found:
+            return {"licence_name": found, "licence_url": url or None, "snippet": snippet, "found_in": "json-ld"}
+        if _UNKNOWN_WORDS.search(f"{name} {url}"):
+            # The publisher says the licence is unknown: that is a decisive answer, not a reason to keep looking.
+            return {"licence_name": None, "licence_url": None, "snippet": snippet, "found_in": "json-ld"}
+    return None
+
+
+def _from_links(html: str) -> dict | None:
+    for href, anchor in _LINK.findall(html):
+        name = _name_from_url(href)
+        if name:
+            label = _clip(re.sub(r"<[^>]+>", " ", anchor), 200)
+            return {"licence_name": name, "licence_url": href, "snippet": _clip(f"{label} ({href})"), "found_in": "link"}
+    return None
+
+
+def _from_text(html: str) -> dict | None:
+    body = re.sub(r"(?is)<(script|style)[^>]*>.*?</\1>", " ", html)
+    text = " ".join(re.sub(r"<[^>]+>", " ", body).split())
+    for pattern in (_CC_NAME, _CC_WORDS, _OGL_TEXT):
+        m = pattern.search(text)
+        if m:
+            name = _name_from_text(m.group(0))
+            if name:
+                start = max(0, m.start() - 80)
+                return {"licence_name": name, "licence_url": None, "snippet": _clip(text[start:m.end() + 80]),
+                        "found_in": "text"}
+    return None
+
+
 def extract_licence(html: str, jsonld: list[dict] | None = None) -> dict:
-    raise NotImplementedTool("extract_licence is a learner TODO (G1). See discovery_agent/tools/licence.py.")
+    """Licence of a dataset landing page. Evidence order: JSON-LD, then licence links, then licence wording in text.
+
+    Returns the four keys licence_name, licence_url, snippet, found_in. Unknown stays None.
+    """
+    if jsonld is None:
+        jsonld = jsonld_datasets(html)
+    found = _from_jsonld(jsonld) or _from_links(html) or _from_text(html)
+    return found or {"licence_name": None, "licence_url": None, "snippet": None, "found_in": None}

@@ -15,7 +15,7 @@ What to gather, by kind:
      - `json_stat`: read the summary (dimensions, time, geo codes, warnings).
      - `data_file`: the sample profile is already in the result. Find documentation for the file (repository README, parent page) if you can, using `probe_url`.
      - `json_api`: use the shape and dates found. One more call at most.
-     - `login_wall` / `unreachable` / a refused host: record `access.reachable = false` (or `auth_required = true` for a login wall), say which host or credential would be needed, and stop.
+     - `login_wall` / `unreachable` / a refused host: record `access.reachable = false` (or `auth_required = true` for a login wall), say which host or credential would be needed, and stop. Call the same URL once only: after a refusal, do not call `inspect_dataset_link` or `probe_url` on it again, in any form.
   3. Licence: use the licence from `inspect_dataset_link` and say where it was found (`found_in`). If none was found, look once on the provider's terms page with `probe_url`. Otherwise record null. Never assume a portal's usual licence.
   4. Copy `canonical_ref` from `inspect_dataset_link` into the record.
   5. Put what the **sample** showed in `sample_findings`, naming the column: sentinel values, negative quantities, zero shares, odd value sets (country spellings), date formats, personal-looking columns. A sample's date range is the range of the first rows only: take `temporal.start/end` from the documentation, not from the sample, unless the sample is the whole file.

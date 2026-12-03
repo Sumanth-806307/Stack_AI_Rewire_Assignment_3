@@ -1,0 +1,4 @@
+# pytest after: working tree with G1-G7 implemented
+# command: python -m pytest tests/ -q
+....................................................                     [100%]
+52 passed in 4.06s

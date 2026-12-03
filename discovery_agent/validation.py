@@ -193,6 +193,10 @@ def check_run(use_case_id: str, out_dir: Path | None = None) -> tuple[list[str],
     trace_p = out / "trace.jsonl"
     if trace_p.exists():
         events = [json.loads(line) for line in trace_p.read_text().splitlines() if line.strip()]
+        # the trace is appended across runs: check only the latest run (from its run_start marker)
+        starts = [i for i, e in enumerate(events) if e["kind"] == "run_start"]
+        if starts:
+            events = events[starts[-1]:]
         refused = [e for e in events if e["kind"] == "http" and e.get("refused")]
         stats = {"llm_calls": sum(e["kind"] == "llm_call" for e in events),
                  "input_tokens": sum(e.get("input_tokens", 0) for e in events if e["kind"] == "llm_call"),
